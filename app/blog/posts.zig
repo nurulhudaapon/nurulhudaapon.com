@@ -1,6 +1,7 @@
 const std = @import("std");
 const git = @import("git.zig");
 const render = @import("render.zig");
+const store = @import("store.zig");
 
 pub const Error = error{
     FailedToFetchPosts,
@@ -222,11 +223,18 @@ pub fn preview(allocator: std.mem.Allocator, markdown: []const u8) !Preview {
     };
 }
 
+// The repository, with posts published since the last sync on top.
 fn fetch(arena: std.mem.Allocator, io: std.Io) Error!git.Archive {
-    return git.blogs.archive(arena, io) catch |err| {
+    var archive = git.blogs.archive(arena, io) catch |err| {
         std.log.err("Failed to fetch blog archive: {any}", .{err});
         return error.FailedToFetchPosts;
     };
+    const unsynced = store.pending(arena) catch |err| blk: {
+        std.log.err("Failed to read unsynced posts: {any}", .{err});
+        break :blk &.{};
+    };
+    for (unsynced) |f| try archive.files.put(arena, f.path, try arena.dupe(u8, f.content));
+    return archive;
 }
 
 fn isDraftPath(path: []const u8) bool {

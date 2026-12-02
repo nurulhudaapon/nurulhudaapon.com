@@ -12,7 +12,6 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     if (source == null and saved == .original and !is_new) return error.PostNotFound;
 
     const file: posts.File = .parse(markdown);
-    const missing = try git.missingSecrets(ctx.arena);
 
     return (
         <div @allocator={ctx.arena} class="adm-page-fill">
@@ -26,7 +25,6 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                 subtitle={file.subtitle}
                 cover={file.cover}
                 body={file.body}
-                warning={if (missing.len > 0) try ctx.fmt("Set {s} in .env to publish.", .{try std.mem.join(ctx.arena, " and ", missing)}) else ""}
             />
         </div>
     );
@@ -69,7 +67,6 @@ pub fn submit(a: *zx.server.Action.Stateful) void {
         const text = switch (err) {
             error.MissingTitle => "Give the post a title first.",
             error.SlugTaken => "Another post already uses this title's URL.",
-            error.MissingSecrets => "Set GIT_USERNAME and GIT_PASSWORD in .env to publish.",
             else => blk: {
                 zx.log.err("posts: {s} failed: {any}", .{ next.slug, err });
                 break :blk "Couldn't save. Check the server logs.";
@@ -115,27 +112,20 @@ fn run(a: *zx.server.Action, doc: *Doc) !void {
         try drafts().put(slug, try file.compose(arena, slug), .{});
         doc.slug = slug;
         doc.saved = .draft;
-        doc.notice = .{ .kind = .ok, .text = "Draft saved. Publish to commit it." };
+        doc.notice = .{ .kind = .ok, .text = "Draft saved. Publish to make it live." };
         return;
     }
 
-    if ((try git.missingSecrets(arena)).len > 0) return error.MissingSecrets;
     file.draft = false;
     if (file.published_at.len == 0) file.published_at = try posts.isoTimestamp(arena, a.io);
     const path = if (source) |s| s.path else try std.fmt.allocPrint(arena, "{s}.md", .{slug});
-    const images = try store.stagedImages(arena, try std.fmt.allocPrint(arena, "{s}\n{s}", .{ file.cover, file.body }));
-    const files = try std.mem.concat(arena, git.Repository.File, &.{
-        &.{.{ .path = path, .content = try file.compose(arena, slug) }},
-        images,
-    });
-    try git.blogs.commit(arena, a.io, files, try std.fmt.allocPrint(arena, "{s} {s}", .{
-        if (base.draft or source == null) "Publish" else "Update", file.title,
-    }));
-    store.unstage(images);
+    try store.putPending(path, try file.compose(arena, slug));
 
     const rendered = fd.getValue("html") orelse "";
-    if (rendered.len > 0) store.putHtml(arena, slug, std.mem.trim(u8, file.body, " \t\r\n"), rendered) catch |err|
-        zx.log.warn("posts: storing html for {s} failed: {any}", .{ slug, err });
+    if (rendered.len > 0) if (store.annotate(arena, rendered)) |annotated| {
+        store.putHtml(arena, slug, std.mem.trim(u8, file.body, " \t\r\n"), annotated) catch |err|
+            zx.log.warn("posts: storing html for {s} failed: {any}", .{ slug, err });
+    } else |err| zx.log.warn("posts: annotating html for {s} failed: {any}", .{ slug, err });
     drafts().delete(slug) catch {};
     const pages = zx.kv.scoped(.@"page-cache");
     for ([_][]const u8{ "/blog", try std.fmt.allocPrint(arena, "/blog/{s}", .{slug}) }) |p| pages.delete(p) catch {};
@@ -143,7 +133,7 @@ fn run(a: *zx.server.Action, doc: *Doc) !void {
     doc.slug = slug;
     doc.published = true;
     doc.saved = .original;
-    doc.notice = .{ .kind = .ok, .text = "Published. The post is live." };
+    doc.notice = .{ .kind = .ok, .text = "Published. The post is live; sync from Posts to commit it to git." };
 }
 
 const Ui = struct {
@@ -169,7 +159,6 @@ pub fn PostEditor(ctx: *zx.ComponentCtx(struct {
     subtitle: []const u8,
     cover: []const u8,
     body: []const u8,
-    warning: []const u8,
 })) zx.Component {
     // `Doc` comes before the action so the action carries it; `Ui` stays in the browser.
     const doc_st = ctx.state(Doc, .{ .slug = ctx.props.slug, .published = ctx.props.published, .saved = ctx.props.saved });
@@ -184,8 +173,6 @@ pub fn PostEditor(ctx: *zx.ComponentCtx(struct {
     const u = st.get();
     const doc = doc_st.get();
     const busy = save.pending or u.intent != .none;
-    const can_publish = ctx.props.warning.len == 0;
-    var src_buf: [512]u8 = undefined;
 
     return (
         <form @allocator={alloc} id="pe-form" action={save} class="pe">
@@ -217,7 +204,7 @@ pub fn PostEditor(ctx: *zx.ComponentCtx(struct {
                     <button type="button" class="adm-btn" disabled={busy} onclick={ctx.bind(saveDraft)}>
                         {if (busy and u.intent == .save) "Saving…" else "Save draft"}
                     </button>
-                    <button type="button" class="adm-btn adm-btn-primary" disabled={busy or !can_publish} title={ctx.props.warning} onclick={ctx.bind(publish)}>
+                    <button type="button" class="adm-btn adm-btn-primary" disabled={busy} onclick={ctx.bind(publish)}>
                         {if (busy and u.intent == .publish) "Publishing…" else if (doc.published) "Update" else "Publish"}
                     </button>
                 </div>
@@ -225,9 +212,6 @@ pub fn PostEditor(ctx: *zx.ComponentCtx(struct {
 
             <div class="pe-doc">
                 <div class="pe-sheet">
-                    {if (!can_publish) (
-                        <p class="adm-flash adm-flash-warn" role="note">{ctx.props.warning}</p>
-                    )}
                     <ui.FlashBanner flash={doc.notice} />
                     <div class="pe-tools">
                         <div class="pe-tools-lead">
@@ -249,7 +233,7 @@ pub fn PostEditor(ctx: *zx.ComponentCtx(struct {
 
                     {if (u.cover.len > 0) (
                         <figure class="pe-cover">
-                            <img src={store.publicSrc(u.cover, &src_buf)} alt="Cover" />
+                            <img src={if (std.mem.startsWith(u8, u.cover, "images/")) alloc.print("/blog/{s}", .{u.cover}) catch u.cover else u.cover} alt="Cover" />
                             <button type="button" class="adm-btn pe-cover-remove" onclick={ctx.bind(removeCover)}>{ui.icon(alloc, .trash)} Remove cover</button>
                         </figure>
                     )}
@@ -363,20 +347,68 @@ const client = struct {
         defer arena.deinit();
         const a = arena.allocator();
         status("Uploading image…");
+        if (image.alternate) |bytes| {
+            const stem = image.name[0 .. std.mem.lastIndexOfScalar(u8, image.name, '.') orelse image.name.len];
+            const name = std.fmt.allocPrint(a, "{s}.avif", .{stem}) catch return null;
+            _ = put(a, name, "image/avif", bytes, null) catch |err| zx.log.warn("editor: avif upload failed: {t}", .{err});
+        }
+        const src = put(a, image.name, image.mime, image.bytes, .{ .width = image.width, .height = image.height, .placeholder = image.placeholder }) catch |err| return failed(err);
+        status("");
+        const n = @min(src.len, src_buf.len);
+        @memcpy(src_buf[0..n], src[0..n]);
+        return src_buf[0..n];
+    }
+
+    fn put(a: zx.Allocator, name: []const u8, mime: []const u8, bytes: []const u8, info: ?store.Info) ![]const u8 {
         var http: zx.http.Client = .{ .io = zx.Io.Web.io(), .allocator = a };
         defer http.deinit();
-        const url = std.fmt.allocPrint(a, "/admin/posts/{s}/image?name={f}", .{ imageSlug(a), std.fmt.alt(std.Uri.Component{ .raw = image.name }, .formatQuery) }) catch return null;
-        const res = http.fetch(.{
-            .url = url,
-            .method = .PUT,
-            .payload = image.bytes,
-            .headers = &.{.{ .name = "Content-Type", .value = image.mime }},
-        }) catch |err| return failed(err);
-        if (res.status.class() != .success) return failed(error.UploadFailed);
-        status("");
-        const n = @min(res.body.len, src_buf.len);
-        @memcpy(src_buf[0..n], res.body[0..n]);
-        return src_buf[0..n];
+        const url = try std.fmt.allocPrint(a, "/admin/posts/{s}/image?name={f}", .{ imageSlug(a), std.fmt.alt(std.Uri.Component{ .raw = name }, .formatQuery) });
+        var headers: std.ArrayList(std.http.Header) = .empty;
+        try headers.append(a, .{ .name = "Content-Type", .value = mime });
+        if (info) |i| try infoHeaders(a, &headers, i);
+        const res = try http.fetch(.{ .url = url, .method = .PUT, .payload = bytes, .headers = headers.items });
+        if (res.status.class() != .success) return error.UploadFailed;
+        return a.dupe(u8, res.body);
+    }
+
+    fn infoHeaders(a: zx.Allocator, headers: *std.ArrayList(std.http.Header), i: store.Info) !void {
+        if (i.width == 0 or i.height == 0) return;
+        try headers.append(a, .{ .name = "X-Image-Width", .value = try std.fmt.allocPrint(a, "{d}", .{i.width}) });
+        try headers.append(a, .{ .name = "X-Image-Height", .value = try std.fmt.allocPrint(a, "{d}", .{i.height}) });
+        if (i.placeholder.len > 0) try headers.append(a, .{ .name = "X-Image-Placeholder", .value = i.placeholder });
+    }
+
+    /// Records sizes and placeholders the bucket lacks for images in `md`, computed here from the images.
+    fn backfill(md: []const u8) void {
+        var arena: std.heap.ArenaAllocator = .init(zx.allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const keys = store.imageKeys(a, md) catch return;
+        var http: zx.http.Client = .{ .io = zx.Io.Web.io(), .allocator = a };
+        defer http.deinit();
+        for (keys) |key| {
+            const base = std.fmt.allocPrint(a, "/admin/posts/{s}/image?src={f}", .{ imageSlug(a), std.fmt.alt(std.Uri.Component{ .raw = key }, .formatQuery) }) catch return;
+            const known = http.fetch(.{ .url = base, .method = .GET }) catch continue;
+            if (known.status.class() != .success or !std.mem.eql(u8, known.body, "0")) continue;
+            status("Preparing images…");
+            const m = measure(a, key) catch |err| {
+                zx.log.warn("editor: measuring {s} failed: {t}", .{ key, err });
+                continue;
+            };
+            var headers: std.ArrayList(std.http.Header) = .empty;
+            infoHeaders(a, &headers, .{ .width = m.width, .height = m.height, .placeholder = m.placeholder }) catch continue;
+            _ = http.fetch(.{ .url = base, .method = .POST, .headers = headers.items }) catch continue;
+        }
+    }
+
+    fn measure(a: zx.Allocator, key: []const u8) !Editor.Measured {
+        var buf: [512]u8 = undefined;
+        const res: web.Response = .{ .h = try zx.client.js.awaitValue(web.window().fetch(store.publicSrc(key, &buf), null).h) };
+        defer res.deinit();
+        if (!res.ok()) return error.NotFound;
+        const blob: web.Blob = .{ .h = try zx.client.js.awaitValue(res.blob().h) };
+        defer blob.deinit();
+        return Editor.measure(a, blob, image_options);
     }
 
     fn failed(err: anyerror) ?[]const u8 {
@@ -408,6 +440,12 @@ const client = struct {
         next.status = "";
         st.set(next);
         setField("pe-intent", @tagName(intent));
+        // From a handler that waited (JSPI), ziex can't intercept the submit and the
+        // browser would post the form natively too; submit once the handler is done.
+        _ = web.window().requestAnimationFrame(.fromFn(submitForm, .{ .once = true }));
+    }
+
+    fn submitForm(_: []const zx.client.js.Value) void {
         const doc = web.document();
         defer doc.deinit();
         const form = doc.getElementById("pe-form") orelse return;
@@ -530,19 +568,35 @@ fn removeCover(_: *zx.client.Event.Stateful) void {
 }
 
 fn pickCover(e: *zx.client.Event.Stateful) void {
-    const st = client.target orelse return;
     const input = e.native(web.Event).target() orelse return;
     defer input.deinit();
     const files = input.as(web.HTMLInputElement).files() orelse return;
     defer files.deinit();
     const file = files.item(0) orelse return;
     defer file.deinit();
+    Editor.ImageTools.open(zx.allocator, file, .{
+        .max_width = cover_options.max_width,
+        .quality = cover_options.quality,
+        .original = @intFromFloat(file.size()),
+        .estimate = estimateCover,
+    }, null, coverEdited) catch {
+        client.status("Couldn't read that image.");
+    };
+    input.as(web.HTMLInputElement).setValue("");
+}
 
+fn estimateCover(_: ?*anyopaque, bitmap: web.ImageBitmap, quality: f64) ?Editor.ImageTools.Sizes {
+    return cover_options.estimate(zx.allocator, bitmap, quality);
+}
+
+fn coverEdited(_: ?*anyopaque, result: ?Editor.ImageTools.Result) void {
+    const r = result orelse return;
+    const bitmap = r.bitmap;
+    defer bitmap.deinit();
+    const st = client.target orelse return;
     var arena: std.heap.ArenaAllocator = .init(zx.allocator);
     defer arena.deinit();
-    var cover_options = image_options;
-    cover_options.max_width = 2000;
-    const image = Editor.encodeFile(arena.allocator(), file, cover_options) catch return client.status("Couldn't read that image.");
+    const image = Editor.encodeBitmap(arena.allocator(), bitmap, "cover", cover_options.withQuality(r.quality)) catch return client.status("Couldn't read that image.");
     const src = client.upload(null, image) orelse return;
     var next = st.get();
     next.cover = zx.allocator.dupe(u8, src) catch return;
@@ -568,6 +622,8 @@ fn publish(_: *zx.client.Event.Stateful) void {
     var arena: std.heap.ArenaAllocator = .init(zx.allocator);
     defer arena.deinit();
     const md = client.current();
+    const cover = if (client.target) |st| st.get().cover else "";
+    client.backfill(std.fmt.allocPrint(arena.allocator(), "{s}\n{s}", .{ cover, md }) catch md);
     client.status("Rendering…");
     const rendered = renderer.render(arena.allocator(), md) catch |err| {
         zx.log.warn("editor: render failed: {t}", .{err});
@@ -583,14 +639,29 @@ fn words(md: []const u8) usize {
     return editor_lib.markdown.wordCount(editor_lib.markdown.parse(arena.allocator(), md) catch return 0);
 }
 
-// Markdown, tree-sitter and libwebp run in their own Web Worker (see `worker.zig`).
+// Markdown and tree-sitter run in one Web Worker, libwebp and libavif in another.
 const renderer = zx.worker(@import("worker.zig"));
+const encoder = zx.worker(@import("image/worker.zig"));
 
 // libwebp gives every browser the same encoder; Safari's canvas can't write WebP.
-const image_options: Editor.ImageOptions = .{ .encode = encodeWebp };
+const image_options: Editor.ImageOptions = .{
+    .encode = encodeWebp,
+    .alternate = .{ .mime = "image/avif", .quality = 0.6, .encode = encodeAvif },
+    .tools = true,
+};
+
+const cover_options: Editor.ImageOptions = blk: {
+    var o = image_options;
+    o.max_width = 2000;
+    break :blk o;
+};
 
 fn encodeWebp(gpa: zx.Allocator, px: Editor.Pixels) anyerror![]u8 {
-    return renderer.encodeWebp(gpa, px.rgba, px.width, px.height, @floatCast(px.quality * 100));
+    return encoder.encodeWebp(gpa, px.rgba, px.width, px.height, @floatCast(px.quality * 100));
+}
+
+fn encodeAvif(gpa: zx.Allocator, px: Editor.Pixels) anyerror![]u8 {
+    return encoder.encodeAvif(gpa, px.rgba, px.width, px.height, @intFromFloat(px.quality * 100));
 }
 
 pub const options: zx.PageOptions = .{
@@ -605,6 +676,5 @@ const ui = @import("../../ui.zx");
 const blog = @import("../../../../blog.zig");
 const posts = blog.posts;
 const store = blog.store;
-const git = blog.git;
 const editor_lib = @import("../../../../lib/editor/root.zig");
 const Editor = editor_lib.Editor;

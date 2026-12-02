@@ -10,5 +10,6 @@ test {
     _ = @import("schedule/week.zig");
     _ = @import("site.zig");
     _ = @import("lib/editor/root.zig");
+    _ = @import("blog/placeholder.zig");
     _ = @import("routes/auth/[..]/route.zig");
 }

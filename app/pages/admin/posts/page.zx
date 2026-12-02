@@ -1,18 +1,106 @@
 pub fn Page(ctx: zx.PageContext) !zx.Component {
     const sources = try posts.sources(ctx.arena, ctx.io);
-    const unsaved = try siteDrafts(ctx.arena, sources);
+    const unsynced = try store.pending(ctx.arena);
+    const missing = try git.missingSecrets(ctx.arena);
+
+    const rows = try ctx.arena.alloc(Row, sources.len);
+    for (rows, sources) |*r, s| r.* = .{
+        .slug = s.slug,
+        .title = s.title,
+        .path = s.path,
+        .draft = s.draft,
+        .date = s.date,
+        .minutes = s.read_minutes,
+    };
+    const pending = try ctx.arena.alloc([]const u8, unsynced.len);
+    for (pending, unsynced) |*p, f| p.* = f.path;
 
     return (
         <div @allocator={ctx.arena} class="adm-page-fill">
+            <PostList
+                @client
+                rows={rows}
+                drafts={try siteDrafts(ctx.arena, sources)}
+                pending={pending}
+                warning={if (missing.len > 0) try ctx.fmt("Set {s} in .env to sync.", .{try std.mem.join(ctx.arena, " and ", missing)}) else ""}
+            />
+        </div>
+    );
+}
+
+const Row = struct {
+    slug: []const u8,
+    title: []const u8,
+    path: []const u8,
+    draft: bool,
+    date: []const u8,
+    minutes: u32,
+};
+
+/// Repository paths published here but not committed yet; a sync sets it back.
+const Sync = struct {
+    pending: []const []const u8 = &.{},
+    notice: ?ui.Flash = null,
+};
+
+pub fn PostList(ctx: *zx.ComponentCtx(struct {
+    rows: []const Row,
+    drafts: []const []const u8,
+    pending: []const []const u8,
+    warning: []const u8,
+})) zx.Component {
+    const st = ctx.state(Sync, .{ .pending = ctx.props.pending });
+    const sync_action = ctx.action(sync, .{ .on_settle = settled });
+    if (comptime zx.platform.role == .client) target = st;
+    const alloc = ctx.allocator;
+    const s = st.get();
+    const can_sync = s.pending.len > 0 and ctx.props.warning.len == 0;
+
+    return (
+        <div @allocator={alloc} class="adm-page-fill">
             <div class="adm-toolbar">
                 <div class="adm-toolbar-main">
                     <h1 class="adm-page-title">Posts</h1>
                     <div class="adm-page-actions">
-                        <a class="adm-btn adm-btn-primary" href="/admin/posts/new">{ui.icon(ctx.arena, .plus)} New post</a>
+                        <button type="button" class="adm-btn adm-btn-ghost" title="Sync to git" onclick={ctx.bind(openSync)}>
+                            {ui.icon(alloc, .refresh)}
+                            {if (s.pending.len > 0) alloc.print("Sync {d}", .{s.pending.len}) catch "Sync" else "Synced"}
+                        </button>
+                        <a class="adm-btn adm-btn-primary" href="/admin/posts/new">{ui.icon(alloc, .plus)} New post</a>
                     </div>
                 </div>
-                <p class="adm-page-desc">Markdown files in the blog's git repository. Drafts and images stay on this site until you publish, which commits them.</p>
+                <p class="adm-page-desc">Markdown files in the blog's git repository. Publishing makes a post live here; syncing commits published posts and their images to git.</p>
             </div>
+            <ui.FlashBanner flash={s.notice} />
+
+            <dialog id="sync-dialog" class="adm-dialog" aria-labelledby="sync-title">
+                <form action={sync_action} class="adm-dialog-body">
+                    <h2 id="sync-title" class="adm-dialog-title">Sync to git</h2>
+                    {if (ctx.props.warning.len > 0) (
+                        <p class="adm-flash adm-flash-warn" role="note">{ctx.props.warning}</p>
+                    )}
+                    {if (s.pending.len == 0) (
+                        <p class="adm-page-desc">Everything is in sync.</p>
+                    ) else (
+                        <ul class="adm-dialog-list">
+                            {for (s.pending) |path| (
+                                <li><code>{path}</code></li>
+                            )}
+                        </ul>
+                    )}
+                    <label class="adm-field">
+                        <span class="adm-label">Commit message</span>
+                        <textarea class="adm-textarea" name="message" rows="3" required disabled={sync_action.pending}>Update blog</textarea>
+                    </label>
+                    <div class="adm-dialog-actions">
+                        <button type="button" class="adm-btn adm-btn-ghost" disabled={sync_action.pending} onclick={ctx.bind(closeSync)}>Cancel</button>
+                        <button type="submit" class="adm-btn adm-btn-primary" disabled={sync_action.pending or !can_sync}>
+                            {if (sync_action.pending) "Syncing…" else "Commit and sync"}
+                        </button>
+                    </div>
+                </form>
+            </dialog>
+
             <div class="adm-card adm-scroll">
                 <table class="adm-table">
                     <thead>
@@ -24,7 +112,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                         </tr>
                     </thead>
                     <tbody>
-                        {for (unsaved) |slug| (
+                        {for (ctx.props.drafts) |slug| (
                             <tr>
                                 <td>
                                     <a class="adm-table-title" href=`/admin/posts/{slug}`>{slug}</a>
@@ -35,7 +123,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                                 <td class="adm-hide-sm">-</td>
                             </tr>
                         )}
-                        {for (sources) |p| (
+                        {for (ctx.props.rows) |p| (
                             <tr>
                                 <td>
                                     <a class="adm-table-title" href=`/admin/posts/{p.slug}`>{p.title}</a>
@@ -43,9 +131,12 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                                 </td>
                                 <td>
                                     <span class={if (p.draft) "adm-badge" else "adm-badge adm-badge-ok"}>{if (p.draft) "Draft" else "Published"}</span>
+                                    {if (contains(s.pending, p.path)) (
+                                        <span class="adm-badge adm-badge-accent" title="Published here, not committed to git yet">Unsynced</span>
+                                    )}
                                 </td>
                                 <td class="adm-hide-sm">{if (p.date.len > 0) p.date else "-"}</td>
-                                <td class="adm-hide-sm">{p.read_minutes} min</td>
+                                <td class="adm-hide-sm">{alloc.print("{d} min", .{p.minutes}) catch ""}</td>
                             </tr>
                         )}
                     </tbody>
@@ -53,6 +144,70 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
             </div>
         </div>
     );
+}
+
+fn contains(paths: []const []const u8, path: []const u8) bool {
+    for (paths) |p| if (std.mem.eql(u8, p, path)) return true;
+    return false;
+}
+
+pub fn sync(a: *zx.server.Action.Stateful) void {
+    const st = a.state(Sync);
+    var next = st.get();
+    next.notice = commit(a.inner, &next) catch |err| blk: {
+        zx.log.err("posts: sync failed: {any}", .{err});
+        break :blk .{ .kind = .err, .text = switch (err) {
+            error.MissingSecrets => "Set GIT_USERNAME and GIT_PASSWORD in .env to sync.",
+            error.MissingMessage => "Write a commit message.",
+            else => "Couldn't sync. Check the server logs.",
+        } };
+    };
+    st.set(next);
+}
+
+fn commit(a: *zx.server.Action, next: *Sync) !ui.Flash {
+    const arena = a.arena;
+    const message = std.mem.trim(u8, a.request.multiFormData().getValue("message") orelse "", " \t\r\n");
+    if (message.len == 0) return error.MissingMessage;
+    if ((try git.missingSecrets(arena)).len > 0) return error.MissingSecrets;
+
+    const changes = try store.changes(arena);
+    next.pending = &.{};
+    if (changes.posts.len == 0) return .{ .kind = .ok, .text = "Everything is in sync." };
+    try git.blogs.commit(arena, a.io, try changes.files(arena), message);
+    store.synced(arena, changes);
+    return .{ .kind = .ok, .text = try arena.print("Committed {d} post(s) and {d} image(s) to git.", .{ changes.posts.len, changes.images.len }) };
+}
+
+// Browser-only: the dialog and the state the action settles into.
+var target: ?*zx.State(Sync) = null;
+
+fn dialog() ?web.HTMLDialogElement {
+    const doc = web.document();
+    defer doc.deinit();
+    const el = doc.getElementById("sync-dialog") orelse return null;
+    return el.as(web.HTMLDialogElement);
+}
+
+fn openSync(_: *zx.client.Event.Stateful) void {
+    const d = dialog() orelse return;
+    defer d.deinit();
+    d.showModal();
+}
+
+fn closeSync(_: *zx.client.Event.Stateful) void {
+    const d = dialog() orelse return;
+    defer d.deinit();
+    d.close(null);
+}
+
+fn settled(outcome: zx.ActionHandle.Outcome) void {
+    const st = target orelse return;
+    const ok = outcome == .ok and if (st.get().notice) |n| n.kind == .ok else true;
+    if (!ok) return;
+    const d = dialog() orelse return;
+    defer d.deinit();
+    d.close(null);
 }
 
 // Drafts of new posts, saved here before their first publish.
@@ -66,9 +221,16 @@ fn siteDrafts(arena: zx.Allocator, sources: []const posts.Source) ![]const []con
     return out.items;
 }
 
-pub const options: zx.PageOptions = .{ .rendering = .request };
+pub const options: zx.PageOptions = .{
+    .methods = &.{ .GET, .POST },
+    .rendering = .request,
+};
 
 const std = @import("std");
 const zx = @import("zx");
+const web = zx.client.web;
 const ui = @import("../ui.zx");
-const posts = @import("../../../blog.zig").posts;
+const blog = @import("../../../blog.zig");
+const posts = blog.posts;
+const store = blog.store;
+const git = blog.git;

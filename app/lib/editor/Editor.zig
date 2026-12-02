@@ -1,11 +1,13 @@
 //! A WYSIWYG markdown editor on a contenteditable element: "/" commands,
 //! markdown shortcuts as you type, markdown paste, and image upload with
-//! in-browser resizing. Browser only; `markdown.zig` is the platform-free half.
+//! in-browser editing and resizing. Browser only; `markdown.zig` is the platform-free half.
 const Editor = @This();
 
 const std = @import("std");
 const zx = @import("zx");
 const md = @import("markdown.zig");
+const image_lib = @import("image.zig");
+pub const ImageTools = @import("ImageTools.zig");
 
 const web = zx.client.web;
 const js = zx.client.js;
@@ -26,7 +28,10 @@ bar: web.HTMLElement,
 selected: ?web.Element = null,
 opts: Options,
 menu: Menu,
-listeners: [9]js.Callback = undefined,
+/// Images waiting for `ImageTools`, oldest first.
+pending: std.ArrayList(Pending) = .empty,
+editing: bool = false,
+listeners: [10]js.Callback = undefined,
 
 pub const Options = struct {
     ctx: ?*anyopaque = null,
@@ -53,6 +58,49 @@ pub const ImageOptions = struct {
     /// Encodes the resized pixels to `mime`, e.g. with libwebp in a worker; the
     /// browser's canvas encoder is used without one.
     encode: ?*const fn (gpa: Allocator, pixels: Pixels) anyerror![]u8 = null,
+    /// A second encoding uploaded with the image, e.g. AVIF.
+    alternate: ?Alternate = null,
+    /// Opens `ImageTools` (crop, rotate, adjust) before each upload.
+    tools: bool = false,
+    /// Longest side of `Image.placeholder`; 0 for none.
+    placeholder_size: u32 = 16,
+
+    /// These options at `quality`, with the alternate's quality moved by as much.
+    pub fn withQuality(o: ImageOptions, quality: f64) ImageOptions {
+        var out = o;
+        out.quality = quality;
+        if (out.alternate) |*alt| alt.quality = std.math.clamp(alt.quality + quality - o.quality, 0.05, 1);
+        return out;
+    }
+
+    /// Encoded sizes of `bitmap` at `quality`, for `ImageTools`' size preview.
+    pub fn estimate(o: ImageOptions, gpa: Allocator, bitmap: web.ImageBitmap, quality: f64) ?ImageTools.Sizes {
+        var arena: std.heap.ArenaAllocator = .init(gpa);
+        defer arena.deinit();
+        var opts = o.withQuality(quality);
+        opts.placeholder_size = 0;
+        const image = encodeBitmap(arena.allocator(), bitmap, "estimate", opts) catch return null;
+        return .{
+            .bytes = image.bytes.len,
+            .label = label(o.mime),
+            .alternate = if (image.alternate) |alt| alt.len else null,
+            .alternate_label = if (o.alternate) |alt| label(alt.mime) else "",
+        };
+    }
+
+    fn label(mime: []const u8) []const u8 {
+        const types = [_]struct { []const u8, []const u8 }{
+            .{ "image/webp", "WebP" }, .{ "image/avif", "AVIF" }, .{ "image/jpeg", "JPEG" }, .{ "image/png", "PNG" },
+        };
+        for (types) |t| if (std.mem.eql(u8, t[0], mime)) return t[1];
+        return mime;
+    }
+};
+
+pub const Alternate = struct {
+    mime: []const u8,
+    quality: f64,
+    encode: *const fn (gpa: Allocator, pixels: Pixels) anyerror![]u8,
 };
 
 pub const Pixels = struct {
@@ -68,6 +116,13 @@ pub const Image = struct {
     name: []const u8,
     mime: []const u8,
     bytes: []const u8,
+    width: u32 = 0,
+    height: u32 = 0,
+    /// A tiny `data:` URL of the image to show blurred while it loads; empty
+    /// for vector images and images with transparency.
+    placeholder: []const u8 = "",
+    /// `ImageOptions.alternate`'s encoding.
+    alternate: ?[]const u8 = null,
 };
 
 pub const Command = enum { image, code, callout, paragraph, h1, h2, h3, bullet, ordered, quote, divider };
@@ -140,6 +195,8 @@ pub fn mount(gpa: Allocator, host: web.Element, markdown_src: []const u8, opts: 
     bar.addEventListener("mousedown", e.listeners[7], null);
     e.listeners[8] = .bind(e, onClick, .{});
     root.addEventListener("click", e.listeners[8], null);
+    e.listeners[9] = .bind(e, onDoubleClick, .{});
+    root.addEventListener("dblclick", e.listeners[9], null);
     return e;
 }
 
@@ -150,6 +207,8 @@ pub fn deinit(e: *Editor) void {
     for (e.listeners) |l| l.release();
     if (e.lang_target) |t| t.deinit();
     if (e.selected) |f| f.deinit();
+    for (e.pending.items) |p| p.deinit();
+    e.pending.deinit(e.gpa);
     e.frame.remove();
     e.menu.el.remove();
     inline for (.{ e.lang, e.bar, e.root, e.frame, e.menu.el }) |el| el.deinit();
@@ -494,7 +553,11 @@ const trash_icon =
     \\<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M3 6h18"/><path d="M19 6v14a2 2 0 0 1-2 2H7a2 2 0 0 1-2-2V6"/><path d="M8 6V4a2 2 0 0 1 2-2h4a2 2 0 0 1 2 2v2"/></svg>
 ;
 
-const Act = enum { bold, italic, strike, code, link, h2, h3, quote, delete };
+const pencil_icon =
+    \\<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M21.174 6.812a1 1 0 0 0-3.986-3.987L3.842 16.174a2 2 0 0 0-.5.83l-1.321 4.352a.5.5 0 0 0 .623.622l4.353-1.32a2 2 0 0 0 .83-.497z"/></svg>
+;
+
+const Act = enum { bold, italic, strike, code, link, h2, h3, quote, edit, delete };
 
 const text_acts = [_]struct { Act, []const u8, []const u8 }{
     .{ .bold, "<b>B</b>", "Bold (⌘B)" },
@@ -574,10 +637,35 @@ fn select(e: *Editor, figure: ?web.Element) void {
     };
     f.classList().add(.{"ed-selected"});
     e.bar.setAttribute("data-mode", "image");
-    e.bar.setInnerHTML("<button type=\"button\" data-act=\"delete\" title=\"Delete image (⌫)\">" ++ trash_icon ++ " Delete</button>");
-    const rect = f.getBoundingClientRect();
+    e.bar.setInnerHTML(if (e.opts.image.tools)
+        image_edit_button ++ image_delete_button
+    else
+        image_delete_button);
+    const img = f.querySelector("img") orelse f;
+    defer if (!img.isSameNode(f)) img.deinit();
+    const rect = img.getBoundingClientRect();
     defer rect.deinit();
-    e.placeBar(rect.x() + rect.width() / 2, rect.y() + 12);
+    e.placeBar(rect.x() + rect.width() - 8, rect.y() + 8);
+}
+
+const image_edit_button = "<button type=\"button\" data-act=\"edit\" title=\"Edit image (double-click)\" aria-label=\"Edit image\">" ++ pencil_icon ++ "</button>";
+const image_delete_button = "<button type=\"button\" data-act=\"delete\" title=\"Delete image (⌫)\" aria-label=\"Delete image\">" ++ trash_icon ++ "</button>";
+
+fn onDoubleClick(e: *Editor, args: []const js.Value) void {
+    const ev: web.Event = .{ .h = args[0] };
+    const target = ev.target() orelse return;
+    defer target.deinit();
+    const figure = target.as(web.Element).closest(".ed-root > figure:not(.ed-uploading)") orelse return;
+    e.select(null);
+    e.editFigure(figure);
+}
+
+fn editSelected(e: *Editor) void {
+    const figure = e.selected orelse return;
+    figure.classList().remove(.{"ed-selected"});
+    e.selected = null;
+    e.bar.setHidden(true);
+    e.editFigure(figure);
 }
 
 fn deleteSelected(e: *Editor) void {
@@ -619,6 +707,7 @@ fn act(e: *Editor, a: Act) void {
         .h2 => return e.run(.h2),
         .h3 => return e.run(.h3),
         .quote => return e.run(.quote),
+        .edit => return e.editSelected(),
         .delete => return e.deleteSelected(),
     }
     e.changed();
@@ -812,35 +901,149 @@ fn uploadFiles(e: *Editor, files: web.FileList) bool {
 }
 
 fn uploadImage(e: *Editor, file: web.File) bool {
-    const upload = e.opts.upload orelse return false;
-    var arena: std.heap.ArenaAllocator = .init(e.gpa);
-    defer arena.deinit();
-    const a = arena.allocator();
-    const mime = file.@"type"(a) catch return false;
+    if (e.opts.upload == null) return false;
+    var buf: [64]u8 = undefined;
+    var fba: std.heap.FixedBufferAllocator = .init(&buf);
+    const mime = file.@"type"(fba.allocator()) catch return false;
     if (!std.mem.startsWith(u8, mime, "image/")) return false;
 
     const figure = e.insertFigure();
+    if (e.opts.image.tools and !eql(mime, "image/gif") and !eql(mime, "image/svg+xml")) {
+        figure.setTextContent("Editing image…");
+        e.pending.append(e.gpa, .{ .source = .{ .file = .{ .h = file.h.dup() } }, .figure = figure }) catch {
+            figure.remove();
+            figure.deinit();
+            return true;
+        };
+        if (!e.editing) e.editNext();
+        return true;
+    }
     defer figure.deinit();
-    const image = encodeFile(a, file, e.opts.image) catch |err| {
-        zx.log.warn("editor: couldn't read image: {t}", .{err});
-        figure.remove();
-        return true;
-    };
-    const src = upload(e.opts.ctx, image) orelse {
-        figure.remove();
-        return true;
-    };
+    var arena: std.heap.ArenaAllocator = .init(e.gpa);
+    defer arena.deinit();
+    e.place(figure, encodeFile(arena.allocator(), file, e.opts.image));
+    return true;
+}
 
+/// Opens `ImageTools` for the oldest pending image.
+fn editNext(e: *Editor) void {
+    if (e.pending.items.len == 0) return;
+    e.editing = true;
+    const next = e.pending.items[0];
+    const tool_opts: ImageTools.Options = .{
+        .max_width = e.opts.image.max_width,
+        .quality = e.opts.image.quality,
+        .original = if (next.source == .file) @intFromFloat(next.source.file.size()) else 0,
+        .estimate = estimateSizes,
+    };
+    const opened = switch (next.source) {
+        inline else => |src| ImageTools.open(e.gpa, src, tool_opts, e, onEdited),
+    };
+    opened catch |err| {
+        zx.log.warn("editor: image tools unavailable: {t}", .{err});
+        e.editing = false;
+        const job = e.pending.orderedRemove(0);
+        defer job.deinit();
+        // A new file still uploads as it is; an image already in place stays.
+        if (job.source == .file) {
+            var arena: std.heap.ArenaAllocator = .init(e.gpa);
+            defer arena.deinit();
+            job.figure.setTextContent("Uploading…");
+            e.place(job.figure, encodeFile(arena.allocator(), job.source.file, e.opts.image));
+        }
+        e.editNext();
+    };
+}
+
+fn estimateSizes(ctx: ?*anyopaque, bitmap: web.ImageBitmap, quality: f64) ?ImageTools.Sizes {
+    const e: *Editor = @ptrCast(@alignCast(ctx));
+    return e.opts.image.estimate(e.gpa, bitmap, quality);
+}
+
+fn onEdited(ctx: ?*anyopaque, result: ?ImageTools.Result) void {
+    const e: *Editor = @ptrCast(@alignCast(ctx));
+    e.editing = false;
+    const job = e.pending.orderedRemove(0);
+    defer job.deinit();
+    if (result) |r| {
+        const bitmap = r.bitmap;
+        defer bitmap.deinit();
+        var arena: std.heap.ArenaAllocator = .init(e.gpa);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const name = job.name(a) catch "image";
+        job.figure.classList().add(.{"ed-uploading"});
+        job.figure.setTextContent("Uploading…");
+        e.place(job.figure, encodeBitmap(a, bitmap, name, e.opts.image.withQuality(r.quality)));
+    } else if (job.source == .file) {
+        job.figure.remove();
+        e.changed();
+    }
+    if (!e.editing) e.editNext();
+}
+
+const Pending = struct {
+    /// A new file, or an image already in the document being edited again.
+    source: union(enum) { file: web.File, image: web.HTMLImageElement },
+    figure: web.Element,
+
+    fn deinit(p: Pending) void {
+        switch (p.source) {
+            inline else => |src| src.deinit(),
+        }
+        p.figure.deinit();
+    }
+
+    /// An edited image gets a new name, so caches holding the old one don't show it.
+    fn name(p: Pending, a: Allocator) ![]const u8 {
+        switch (p.source) {
+            .file => |f| return f.name(a),
+            .image => {
+                const src = (try p.figure.getAttribute(a, "data-src")) orelse "image";
+                const base = std.fs.path.basename(src);
+                const stem = base[0 .. std.mem.lastIndexOfScalar(u8, base, '.') orelse base.len];
+                const now = std.Io.Timestamp.now(zx.Io.Web.io(), .real).toMilliseconds();
+                return std.fmt.allocPrint(a, "{s}-edited-{d}.webp", .{ stem[0 .. std.mem.lastIndexOf(u8, stem, "-edited") orelse stem.len], now });
+            },
+        }
+    }
+};
+
+/// Opens the image tools on an image already in the document.
+fn editFigure(e: *Editor, figure: web.Element) void {
+    if (!e.opts.image.tools or e.opts.upload == null) return figure.deinit();
+    var buf: [256]u8 = undefined;
+    var fba: std.heap.FixedBufferAllocator = .init(&buf);
+    const src = (figure.getAttribute(fba.allocator(), "data-src") catch null) orelse "";
+    const img = figure.querySelector("img") orelse return figure.deinit();
+    if (std.ascii.endsWithIgnoreCase(src, ".gif") or std.ascii.endsWithIgnoreCase(src, ".svg")) {
+        img.deinit();
+        return figure.deinit();
+    }
+    e.pending.append(e.gpa, .{ .source = .{ .image = img.as(web.HTMLImageElement) }, .figure = figure }) catch {
+        img.deinit();
+        return figure.deinit();
+    };
+    if (!e.editing) e.editNext();
+}
+
+/// Uploads `encoded` and shows it in `figure`, or drops `figure` on failure.
+fn place(e: *Editor, figure: web.Element, encoded: anyerror!Image) void {
+    const image = encoded catch |err| {
+        zx.log.warn("editor: couldn't read image: {t}", .{err});
+        return figure.remove();
+    };
+    const src = e.opts.upload.?(e.opts.ctx, image) orelse return figure.remove();
     var buf: [2048]u8 = undefined;
-    var html: Writer.Allocating = .init(a);
-    html.writer.writeAll("<img src=\"") catch return true;
-    md.escape(&html.writer, e.opts.resolve_src(src, &buf)) catch return true;
-    html.writer.writeAll("\" alt=\"\">") catch return true;
+    var html: Writer.Allocating = .init(e.gpa);
+    defer html.deinit();
+    html.writer.writeAll("<img src=\"") catch return;
+    md.escape(&html.writer, e.opts.resolve_src(src, &buf)) catch return;
+    html.writer.writeAll("\" alt=\"\">") catch return;
     figure.setAttribute("data-src", src);
     figure.classList().remove(.{"ed-uploading"});
     figure.setInnerHTML(html.written());
     e.changed();
-    return true;
 }
 
 /// An "uploading" figure after the caret's block, replacing it when empty.
@@ -867,44 +1070,106 @@ fn insertFigure(e: *Editor) web.Element {
     return figure;
 }
 
-/// Reads an image `file`, scaled to `max_width` and re-encoded through a canvas
-/// unless it's already small and in the target type (or a GIF or SVG).
+/// Reads an image `file` and re-encodes it, scaled to `max_width`. GIFs keep
+/// their frames and SVGs their bytes; any other metadata (EXIF, XMP) is dropped.
 pub fn encodeFile(a: Allocator, file: web.File, o: ImageOptions) !Image {
     const mime = try file.@"type"(a);
     if (!std.mem.startsWith(u8, mime, "image/")) return error.NotAnImage;
     const name = try file.name(a);
-    const keep = eql(mime, "image/gif") or eql(mime, "image/svg+xml") or eql(mime, o.mime);
-    if (keep and file.size() < 512 * 1024) return .{ .name = name, .mime = mime, .bytes = try bytesOf(a, file.arrayBuffer()) };
+    if (eql(mime, "image/svg+xml")) return .{ .name = name, .mime = mime, .bytes = try bytesOf(a, file.arrayBuffer()) };
 
-    const bitmap = try js.awaitValue(web.window().createImageBitmap(file, null).h);
-    const full: web.ImageBitmap = .{ .h = bitmap };
-    defer full.deinit();
-    const scale = @min(1.0, @as(f64, @floatFromInt(o.max_width)) / @as(f64, @floatFromInt(@max(full.width(), 1))));
-    const w = @max(1, @round(@as(f64, @floatFromInt(full.width())) * scale));
-    const h = @max(1, @round(@as(f64, @floatFromInt(full.height())) * scale));
+    const bitmap: web.ImageBitmap = .{ .h = try js.awaitValue(web.window().createImageBitmap(file, null).h) };
+    defer bitmap.deinit();
+    if (!eql(mime, "image/gif")) return encodeBitmap(a, bitmap, name, o);
+    return .{
+        .name = name,
+        .mime = mime,
+        .bytes = try image_lib.stripGif(a, try bytesOf(a, file.arrayBuffer())),
+        .width = bitmap.width(),
+        .height = bitmap.height(),
+        .placeholder = try placeholder(a, bitmap, bitmap.width(), bitmap.height(), o),
+    };
+}
 
+/// Encodes `bitmap`, scaled to `max_width`, as `o.mime` (and `o.alternate`).
+pub fn encodeBitmap(a: Allocator, bitmap: web.ImageBitmap, name: []const u8, o: ImageOptions) !Image {
+    const size = image_lib.outputSize(bitmap.width(), bitmap.height(), .full, o.max_width);
+    const w, const h = size;
     const canvas: web.OffscreenCanvas = .new(w, h);
     defer canvas.deinit();
-    const ctx: web.OffscreenCanvasRenderingContext2D = .{ .h = canvas.getContext(.@"2d", null) };
+    const ctx = context2d(canvas);
     defer ctx.deinit();
-    ctx.drawImage5(full, 0, 0, w, h);
+    ctx.drawImage5(bitmap, 0, 0, @floatFromInt(w), @floatFromInt(h));
 
     const stem = name[0 .. std.mem.lastIndexOfScalar(u8, name, '.') orelse name.len];
     const ext = o.mime[std.mem.indexOfScalar(u8, o.mime, '/').? + 1 ..];
-    const out_name = try std.fmt.allocPrint(a, "{s}.{s}", .{ stem, ext });
-    if (o.encode) |encode| {
-        const width: u32 = @intFromFloat(w);
-        const height: u32 = @intFromFloat(h);
-        const data = ctx.getImageData(0, 0, @intCast(width), @intCast(height), null);
-        defer data.deinit();
-        const rgba = data.data();
-        defer rgba.deinit();
-        const pixels: Pixels = .{ .rgba = try rgba.bytesAlloc(a), .width = width, .height = height, .quality = o.quality };
-        return .{ .name = out_name, .mime = o.mime, .bytes = try encode(a, pixels) };
+    var out: Image = .{
+        .name = try std.fmt.allocPrint(a, "{s}.{s}", .{ stem, ext }),
+        .mime = o.mime,
+        .bytes = &.{},
+        .width = w,
+        .height = h,
+        .placeholder = try placeholder(a, canvas, w, h, o),
+    };
+    const rgba = if (o.encode != null or o.alternate != null) try pixelsOf(a, ctx, w, h) else &.{};
+    const pixels: Pixels = .{ .rgba = rgba, .width = w, .height = h, .quality = o.quality };
+    out.bytes = if (o.encode) |encode| try encode(a, pixels) else (try canvasBytes(a, canvas, o.mime, o.quality))[1];
+    if (o.alternate) |alt| {
+        var p = pixels;
+        p.quality = alt.quality;
+        out.alternate = alt.encode(a, p) catch |err| blk: {
+            zx.log.warn("editor: {s} encoding failed: {t}", .{ alt.mime, err });
+            break :blk null;
+        };
     }
-    const blob: web.Blob = .{ .h = try js.awaitValue(canvas.convertToBlob(.{ .type = o.mime, .quality = o.quality }).h) };
+    return out;
+}
+
+pub const Measured = struct { width: u32, height: u32, placeholder: []const u8 };
+
+/// Size and placeholder of an image `blob` already uploaded.
+pub fn measure(a: Allocator, blob: anytype, o: ImageOptions) !Measured {
+    const bitmap: web.ImageBitmap = .{ .h = try js.awaitValue(web.window().createImageBitmap(blob, null).h) };
+    defer bitmap.deinit();
+    return .{ .width = bitmap.width(), .height = bitmap.height(), .placeholder = try placeholder(a, bitmap, bitmap.width(), bitmap.height(), o) };
+}
+
+/// `source` at `o.placeholder_size` as a `data:` URL; empty when it has transparency.
+fn placeholder(a: Allocator, source: anytype, w: u32, h: u32, o: ImageOptions) ![]const u8 {
+    if (o.placeholder_size == 0) return "";
+    const tw, const th = image_lib.fitWithin(w, h, o.placeholder_size);
+    const canvas: web.OffscreenCanvas = .new(tw, th);
+    defer canvas.deinit();
+    const ctx = context2d(canvas);
+    defer ctx.deinit();
+    ctx.drawImage5(source, 0, 0, @floatFromInt(tw), @floatFromInt(th));
+    const rgba = try pixelsOf(a, ctx, tw, th);
+    if (!image_lib.isOpaque(rgba)) return "";
+    const quality = 0.5;
+    if (o.encode) |encode| return image_lib.dataUrl(a, o.mime, try encode(a, .{ .rgba = rgba, .width = tw, .height = th, .quality = quality }));
+    const mime, const bytes = try canvasBytes(a, canvas, o.mime, quality);
+    return image_lib.dataUrl(a, mime, bytes);
+}
+
+fn context2d(canvas: web.OffscreenCanvas) web.OffscreenCanvasRenderingContext2D {
+    const ctx: web.OffscreenCanvasRenderingContext2D = .{ .h = canvas.getContext(.@"2d", null) };
+    ctx.setImageSmoothingQuality(.high);
+    return ctx;
+}
+
+fn pixelsOf(a: Allocator, ctx: web.OffscreenCanvasRenderingContext2D, w: u32, h: u32) ![]u8 {
+    const data = ctx.getImageData(0, 0, @intCast(w), @intCast(h), null);
+    defer data.deinit();
+    const rgba = data.data();
+    defer rgba.deinit();
+    return rgba.bytesAlloc(a);
+}
+
+/// The canvas encoded by the browser, with the type it actually wrote.
+fn canvasBytes(a: Allocator, canvas: web.OffscreenCanvas, mime: []const u8, quality: f64) !struct { []const u8, []const u8 } {
+    const blob: web.Blob = .{ .h = try js.awaitValue(canvas.convertToBlob(.{ .type = mime, .quality = quality }).h) };
     defer blob.deinit();
-    return .{ .name = out_name, .mime = o.mime, .bytes = try bytesOf(a, blob.arrayBuffer()) };
+    return .{ try blob.@"type"(a), try bytesOf(a, blob.arrayBuffer()) };
 }
 
 fn bytesOf(a: Allocator, promise: web.Promise) ![]u8 {

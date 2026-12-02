@@ -52,6 +52,15 @@
             .url = "https://github.com/webmproject/libwebp/archive/refs/tags/v1.5.0.tar.gz",
             .hash = "N-V-__8AAOM4egDNF1p7XMh92AC7yc-Da9ArradyeGsfMXkm",
         },
+        .libavif = .{
+            .url = "https://github.com/AOMediaCodec/libavif/archive/refs/tags/v1.4.2.tar.gz",
+            .hash = "N-V-__8AAHOrQQEhoDeWYBVNM-6wuhgtmgCN_LsQ7xkcif9y",
+        },
+        // The release tarball doesn't unpack with Zig's tar reader.
+        .libaom = .{
+            .url = "git+https://aomedia.googlesource.com/aom?ref=v3.15.3#b141d9c45db236335351c8a4b2a14b3ade27c937",
+            .hash = "N-V-__8AALOdTwKNPLG-3TLRMRIuWzIbfy11uW-u6XSDYjrZ",
+        },
     },
     .paths = .{
         "build.zig",

@@ -1530,7 +1530,9 @@ details.adm-disclosure[open] > summary {
 }
 
 .pe .ed-frame,
-.ed-menu {
+.ed-menu,
+.ed-tools {
+    --ed-text: var(--adm-text);
     --ed-muted: var(--adm-muted);
     --ed-border: var(--adm-border);
     --ed-surface: var(--adm-surface);
@@ -1583,6 +1585,51 @@ details.adm-disclosure[open] > summary {
     .pe-title {
         font-size: 1.75rem;
     }
+}
+
+.adm-dialog {
+    width: min(32rem, calc(100vw - 2rem));
+    margin: auto;
+    padding: 0;
+    border: 1px solid var(--adm-border);
+    border-radius: var(--adm-radius);
+    background: var(--adm-surface);
+    color: var(--adm-text);
+    box-shadow: 0 20px 50px rgb(0 0 0 / 0.2);
+}
+
+.adm-dialog::backdrop {
+    background: rgb(0 0 0 / 0.3);
+}
+
+.adm-dialog-body {
+    display: flex;
+    flex-direction: column;
+    gap: 1rem;
+    padding: 1.25rem;
+}
+
+.adm-dialog-title {
+    margin: 0;
+    font-size: 16px;
+    font-weight: 600;
+}
+
+.adm-dialog-list {
+    max-height: 12rem;
+    overflow-y: auto;
+    margin: 0;
+    padding: 0.5rem 0.75rem;
+    border: 1px solid var(--adm-border);
+    border-radius: var(--adm-radius);
+    list-style: none;
+    font-size: 13px;
+}
+
+.adm-dialog-actions {
+    display: flex;
+    justify-content: flex-end;
+    gap: 0.5rem;
 }
 
 .adm-kpis {

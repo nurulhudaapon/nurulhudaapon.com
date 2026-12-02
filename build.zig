@@ -3,6 +3,7 @@ const ziex = @import("ziex");
 const libical = @import("app/lib/ical/build_ical.zig");
 const highlight = @import("app/lib/highlight/build_highlight.zig");
 const webp = @import("app/lib/webp/build_webp.zig");
+const avif = @import("app/lib/avif/build_avif.zig");
 
 pub fn build(b: *std.Build) !void {
     // --- Target and Optimize from `zig build` arguments ---
@@ -53,13 +54,12 @@ pub fn build(b: *std.Build) !void {
             p.addImport("geist_fonts", addGeistFontsModule(b));
             p.addImport("ical", ical_mod);
         }
-        // The server renders posts; the post editor's preview worker
-        // (`pages/admin/posts/[slug]/worker.zig`) renders them in the browser.
-        // The post editor's image worker (`pages/admin/posts/[slug]/image.zig`) encodes WebP.
+        // The post editor's image worker (`pages/admin/posts/[slug]/image/worker.zig`) encodes WebP and AVIF.
         if (p.kind == .worker) {
-            const webp_mod = webp.addWebp(b, p.target, p.optimize);
-            p.linkLibc(webp_mod);
-            p.addImport("webp", webp_mod);
+            inline for (.{ .{ "webp", webp.addWebp(b, p.target, p.optimize) }, .{ "avif", avif.addAvif(b, p.target, p.optimize) } }) |lib| {
+                p.linkLibc(lib[1]);
+                p.addImport(lib[0], lib[1]);
+            }
         }
         if (p.kind != .client) {
             const highlight_mod = highlight.addHighlight(b, p.target, p.optimize);

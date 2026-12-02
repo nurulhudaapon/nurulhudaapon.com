@@ -2,6 +2,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     const slug = ctx.request.params.get("id") orelse return error.MissingParameter;
     const post = try posts.get(ctx.arena, ctx.io, slug, .markdown);
     const content = try html(ctx.arena, post);
+    const cover = if (post.cover) |c| try coverInfo(ctx.arena, c) else null;
     ctx.data.set("title", post.seo_title orelse post.title);
     ctx.data.set("description", post.seo_description orelse post.brief);
 
@@ -21,8 +22,10 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                         {if (post.subtitle) |subtitle| (
                             <p class="post-subtitle">{subtitle}</p>
                         )}
-                        {if (post.cover) |cover| (
-                            <img src={cover} alt={post.title} class="post-cover" />
+                        {if (cover) |c| (
+                            <img src={post.cover.?} alt={post.title} class="post-cover" width={c.width} height={c.height} style={c.style} />
+                        ) else if (post.cover) |src| (
+                            <img src={src} alt={post.title} class="post-cover" />
                         )}
                         <div class="post-meta">
                             <span>{post.date}</span>
@@ -39,14 +42,29 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
-// The editor stores each post's HTML when publishing; anything changed on GitHub
+// The editor stores each post's HTML when publishing; anything changed in git
 // since is rendered here once and stored for the next time.
 fn html(arena: zx.Allocator, post: posts.Post) ![]const u8 {
     const markdown = post.content orelse return "";
     if (store.html(arena, post.slug, markdown) catch null) |cached| return cached;
-    const rendered = try render.html(arena, markdown);
+    const rendered = try store.annotate(arena, try render.html(arena, markdown));
     store.putHtml(arena, post.slug, markdown, rendered) catch |err| zx.log.warn("blog: storing {s} failed: {any}", .{ post.slug, err });
     return rendered;
+}
+
+const Cover = struct { width: []const u8, height: []const u8, style: []const u8 };
+
+// Uploaded covers carry their size and placeholder in the bucket.
+fn coverInfo(arena: zx.Allocator, src: []const u8) !?Cover {
+    if (!std.mem.startsWith(u8, src, "images/")) return null;
+    const info = (store.imageInfo(arena, src) catch null) orelse return null;
+    var style: std.Io.Writer.Allocating = .init(arena);
+    try info.style(&style.writer);
+    return .{
+        .width = try std.fmt.allocPrint(arena, "{d}", .{info.width}),
+        .height = try std.fmt.allocPrint(arena, "{d}", .{info.height}),
+        .style = style.written(),
+    };
 }
 
 pub const options: zx.PageOptions = .{
@@ -57,6 +75,7 @@ pub const options: zx.PageOptions = .{
 const posts = @import("../../../blog.zig").posts;
 const store = @import("../../../blog.zig").store;
 const render = @import("../../../blog.zig").render;
+const std = @import("std");
 const zx = @import("zx");
 const Navbar = @import("../../component.zx").Navbar;
 const icons = @import("../../component.zx").icons;

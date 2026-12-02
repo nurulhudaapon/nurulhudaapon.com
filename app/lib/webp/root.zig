@@ -6,7 +6,7 @@ extern fn WebPFree(ptr: ?*anyopaque) void;
 
 // The freestanding libc ziex links has no libm; libwebp only needs `pow`.
 comptime {
-    if (@import("builtin").os.tag == .freestanding) @export(&pow, .{ .name = "pow" });
+    if (@import("builtin").os.tag == .freestanding) @export(&pow, .{ .name = "pow", .linkage = .weak });
 }
 
 fn pow(x: f64, y: f64) callconv(.c) f64 {
