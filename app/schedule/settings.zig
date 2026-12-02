@@ -1,6 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const slots = @import("slots.zig");
+const credentials = @import("../db/credentials.zig");
 
 const Rules = slots.Rules;
 const Weekday = slots.Weekday;
@@ -27,10 +28,11 @@ pub fn load(arena: std.mem.Allocator) Rules {
     return rules;
 }
 
-pub fn save(arena: std.mem.Allocator, rules: Rules) !void {
+pub fn save(arena: std.mem.Allocator, rules: Rules, meeting_url: []const u8) !void {
     try validate(rules);
+    var batch: zx.Db.Batch = .init(arena);
     inline for (int_fields) |field| {
-        try put("schedule_" ++ field, try arena.print("{d}", .{@field(rules, field)}));
+        try put(&batch, "schedule_" ++ field, try arena.print("{d}", .{@field(rules, field)}));
     }
 
     var days: std.ArrayList(u8) = .empty;
@@ -39,11 +41,14 @@ pub fn save(arena: std.mem.Allocator, rules: Rules) !void {
         if (days.items.len > 0) try days.append(arena, ',');
         try days.appendSlice(arena, @tagName(day));
     }
-    try put("schedule_open_days", days.items);
+    try put(&batch, "schedule_open_days", days.items);
+
+    try credentials.put(&batch, "caldav_meeting_url", meeting_url);
+    try batch.exec(zx.db);
 }
 
-fn put(key: []const u8, val: []const u8) !void {
-    _ = try zx.db.run(
+fn put(batch: *zx.Db.Batch, key: []const u8, val: []const u8) !void {
+    _ = try batch.run(
         \\INSERT INTO settings (key, val) VALUES (?1, ?2)
         \\ON CONFLICT (key) DO UPDATE SET val = excluded.val
     , .{ key, val });
@@ -88,11 +93,6 @@ pub fn meetingUrl(arena: std.mem.Allocator) ?[]const u8 {
         \\SELECT val FROM credentials WHERE cat = 'caldav_meeting_url' LIMIT 1
     , .{}) catch return null;
     return if (row) |r| r.val else null;
-}
-
-pub fn setMeetingUrl(url: []const u8) !void {
-    _ = try zx.db.run("DELETE FROM credentials WHERE cat = 'caldav_meeting_url'", .{});
-    if (url.len > 0) _ = try zx.db.run("INSERT INTO credentials (cat, val) VALUES ('caldav_meeting_url', ?1)", .{url});
 }
 
 pub fn isHttpUrl(url: []const u8) bool {

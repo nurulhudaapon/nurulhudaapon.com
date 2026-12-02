@@ -291,10 +291,7 @@ pub fn saveCalendar(a: *zx.server.Action.Stateful) void {
 
 // `requestSubmit` rather than `submit` so the change goes through the form's action.
 fn autosave(e: *zx.client.Event.Stateful) void {
-    const js = zx.client.js;
-    const target = e.getEvent().ref.get(js.Object, "target") catch return;
-    defer target.deinit();
-    const form = target.get(js.Object, "form") catch return;
+    const form = e.currentTarget() orelse return;
     defer form.deinit();
     form.call(void, "requestSubmit", .{}) catch {};
 }

@@ -56,11 +56,15 @@ fn authorize(_: ?*anyopaque, arena: std.mem.Allocator, owner: Auth.Account) anye
 }
 
 fn putSession(_: ?*anyopaque, token_hash: []const u8, owner: Auth.Account, max_age_s: i64) anyerror!void {
-    _ = try zx.db.run("DELETE FROM auth_sessions WHERE expires_at <= unixepoch()", .{});
-    _ = try zx.db.run(
-        \\INSERT INTO auth_sessions (token_hash, provider, account_id, login, created_at, expires_at)
-        \\VALUES (?1, ?2, ?3, ?4, unixepoch(), unixepoch() + ?5)
-    , .{ token_hash, owner.provider, owner.id, owner.name, max_age_s });
+    var arena: std.heap.ArenaAllocator = .init(zx.allocator);
+    defer arena.deinit();
+    _ = try zx.db.batch(arena.allocator(), .{
+        .expired = zx.Db.query.run("DELETE FROM auth_sessions WHERE expires_at <= unixepoch()", .{}),
+        .session = zx.Db.query.run(
+            \\INSERT INTO auth_sessions (token_hash, provider, account_id, login, created_at, expires_at)
+            \\VALUES (?1, ?2, ?3, ?4, unixepoch(), unixepoch() + ?5)
+        , .{ token_hash, owner.provider, owner.id, owner.name, max_age_s }),
+    }, .{});
 }
 
 fn getSession(_: ?*anyopaque, arena: std.mem.Allocator, token_hash: []const u8) anyerror!?Auth.Account {

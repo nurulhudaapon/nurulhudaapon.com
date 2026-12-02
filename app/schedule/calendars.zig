@@ -183,8 +183,10 @@ pub const Prefs = struct {
         const put =
             \\INSERT INTO settings (key, val) VALUES (?1, ?2) ON CONFLICT (key) DO UPDATE SET val = excluded.val
         ;
-        _ = try zx.db.run(put, .{ "calendar_stale_minutes", try arena.print("{d}", .{self.stale_minutes}) });
-        _ = try zx.db.run(put, .{ "calendar_week_start", @tagName(self.week_start) });
+        _ = try zx.db.batch(arena, .{
+            .stale = zx.Db.query.run(put, .{ "calendar_stale_minutes", try arena.print("{d}", .{self.stale_minutes}) }),
+            .week = zx.Db.query.run(put, .{ "calendar_week_start", @tagName(self.week_start) }),
+        }, .{});
         invalidate();
     }
 };

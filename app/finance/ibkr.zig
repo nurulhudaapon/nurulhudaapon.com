@@ -413,26 +413,34 @@ const Report = struct {
 
         const aliases = try classes.Aliases.load(arena);
         const overrides = try categoryOverrides(arena, aliases);
-        try clearHoldings();
 
-        var account_ids: std.StringHashMapUnmanaged(i64) = .empty;
+        const Upsert = struct { account: *const Account, row: AccountHandle };
+        var upserts: zx.Db.Batch = .init(arena);
+        var pending: std.ArrayList(Upsert) = try .initCapacity(arena, r.accounts.count());
         var acc_it = r.accounts.valueIterator();
-        while (acc_it.next()) |a| {
-            const id = try upsertAccount(arena, a.*, synced_at);
-            try account_ids.put(arena, a.external_id, id);
-            try history.importBalances(id, a.opened_on, a.history.items);
+        while (acc_it.next()) |a| pending.appendAssumeCapacity(.{ .account = a, .row = try upsertAccount(&upserts, a.*, synced_at) });
+        try upserts.exec(zx.db);
+
+        var writes: zx.Db.Batch = .init(arena);
+        try clearHoldings(&writes);
+        var account_ids: std.StringHashMapUnmanaged(i64) = .empty;
+        for (pending.items) |u| {
+            const id = (try upserts.get(u.row) orelse return error.AccountMissing).id;
+            try account_ids.put(arena, u.account.external_id, id);
+            try history.importBalances(&writes, id, u.account.opened_on, u.account.history.items);
         }
 
         for (r.holdings.items) |h| {
             const account_id = account_ids.get(h.account_id) orelse continue;
             const key = try arena.print("{s}\x00{s}", .{ h.account_id, h.symbol });
-            try insertHolding(account_id, h, overrides.get(key) orelse aliases.resolve(h.asset_class), synced_at);
+            try insertHolding(&writes, account_id, h, overrides.get(key) orelse aliases.resolve(h.asset_class), synced_at);
         }
 
         for (r.cash.items) |c| {
             const account_id = account_ids.get(c.account_id) orelse continue;
-            try insertCash(account_id, c, synced_at);
+            try insertCash(&writes, account_id, c, synced_at);
         }
+        try writes.exec(zx.db);
 
         if (!r.saw_cash_report and !r.saw_equity_summary) {
             log.warn("Flex XML had no CashReport or EquitySummary - enable both in the Flex Query to capture cash", .{});
@@ -450,8 +458,11 @@ const Report = struct {
     }
 };
 
-fn upsertAccount(arena: std.mem.Allocator, a: Account, synced_at: []const u8) !i64 {
-    _ = try zx.db.run(
+const AccountId = struct { id: i64 };
+const AccountHandle = zx.Db.Batch.Handle(?AccountId);
+
+fn upsertAccount(batch: *zx.Db.Batch, a: Account, synced_at: []const u8) !AccountHandle {
+    _ = try batch.run(
         \\INSERT INTO accounts
         \\  (broker, external_id, name, currency, cash, net_liquidation, synced_at,
         \\   institution, account_type, asset_class)
@@ -466,25 +477,24 @@ fn upsertAccount(arena: std.mem.Allocator, a: Account, synced_at: []const u8) !i
         \\  account_type = 'brokerage'
     , .{ a.external_id, a.name, a.currency, a.cash(), a.net_liquidation, synced_at });
 
-    const row = try zx.db.row(arena, struct { id: i64 },
+    return batch.row(AccountId,
         \\SELECT id FROM accounts WHERE broker = 'ibkr' AND external_id = ?1
-    , .{a.external_id}) orelse return error.AccountMissing;
-    return row.id;
+    , .{a.external_id});
 }
 
-fn clearHoldings() !void {
-    _ = try zx.db.run(
+fn clearHoldings(batch: *zx.Db.Batch) !void {
+    _ = try batch.run(
         \\DELETE FROM holdings
         \\WHERE account_id IN (SELECT id FROM accounts WHERE broker = 'ibkr')
     , .{});
-    _ = try zx.db.run(
+    _ = try batch.run(
         \\DELETE FROM cash_balances
         \\WHERE account_id IN (SELECT id FROM accounts WHERE broker = 'ibkr')
     , .{});
 }
 
-fn insertCash(account_id: i64, c: Cash, synced_at: []const u8) !void {
-    _ = try zx.db.run(
+fn insertCash(batch: *zx.Db.Batch, account_id: i64, c: Cash, synced_at: []const u8) !void {
+    _ = try batch.run(
         \\INSERT INTO cash_balances (account_id, currency, amount, settled, amount_base, synced_at)
         \\VALUES (?1, ?2, ?3, ?4, ?5, ?6)
         \\ON CONFLICT (account_id, currency) DO UPDATE SET
@@ -495,8 +505,8 @@ fn insertCash(account_id: i64, c: Cash, synced_at: []const u8) !void {
     , .{ account_id, c.currency, c.amount, c.settled, c.amount_base, synced_at });
 }
 
-fn insertHolding(account_id: i64, h: Position, category: []const u8, synced_at: []const u8) !void {
-    _ = try zx.db.run(
+fn insertHolding(batch: *zx.Db.Batch, account_id: i64, h: Position, category: []const u8, synced_at: []const u8) !void {
+    _ = try batch.run(
         \\INSERT INTO holdings
         \\  (account_id, symbol, description, asset_class, category, currency,
         \\   quantity, market_price, market_value, market_value_base, conid, synced_at,

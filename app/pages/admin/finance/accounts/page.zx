@@ -296,19 +296,30 @@ pub fn RowMenuCloser(ctx: *zx.ComponentCtx(struct {})) zx.Component {
 const row_menu = struct {
     var installed = false;
 
-    const listener =
-        \\document.addEventListener("click", (e) => {
-        \\  document.querySelectorAll("details.adm-row-menu[open]").forEach((d) => {
-        \\    if (!d.contains(e.target)) d.removeAttribute("open");
-        \\  });
-        \\})
-    ;
-
     fn install() void {
         if (installed) return;
         installed = true;
-        _ = zx.client.eval(void, listener) catch {};
+        const document = web.document();
+        defer document.deinit();
+        document.addEventListener("click", .fromFn(close, .{}), null);
     }
+
+    fn close(args: []const zx.client.js.Value) void {
+        const event: web.Event = .{ .h = args[0] };
+        const target = event.target();
+        defer if (target) |t| t.deinit();
+        const document = web.document();
+        defer document.deinit();
+        const open = document.querySelectorAll("details.adm-row-menu[open]");
+        defer open.deinit();
+        for (0..open.length()) |i| {
+            const menu = open.item(@intCast(i)) orelse continue;
+            defer menu.deinit();
+            if (!menu.contains(target)) menu.as(web.Element).removeAttribute("open");
+        }
+    }
+
+    const web = zx.client.web;
 };
 
 pub const options: zx.PageOptions = .{

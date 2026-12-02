@@ -90,25 +90,18 @@ fn hide(e: *zx.client.Event.Stateful) void {
     var next = peek.get();
     next.visible = false;
     peek.set(next);
-    autohide.pending = 0;
 }
 
-// Each reveal starts a timer; only the last one still running hides the amount.
+// Each reveal restarts the timer that hides the amount.
 const autohide = struct {
     var target: ?*zx.State(Peek) = null;
-    var pending: u32 = 0;
-
-    const delay_ms = 4000;
+    const timer = Timer(4000, run);
 
     fn schedule(outcome: zx.ActionHandle.Outcome) void {
-        if (outcome != .ok) return;
-        pending += 1;
-        _ = zx.client.setTimeout(run, .fromMilliseconds(delay_ms));
+        if (outcome == .ok) timer.start();
     }
 
     fn run() void {
-        pending -|= 1;
-        if (pending != 0) return;
         const peek = target orelse return;
         var next = peek.get();
         if (!next.visible) return;
@@ -119,4 +112,5 @@ const autohide = struct {
 
 const zx = @import("zx");
 const ui = @import("../ui.zx");
+const Timer = @import("../timer.zig").Timer;
 const finance = @import("../../../finance.zig");

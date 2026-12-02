@@ -17,7 +17,9 @@ pub fn load(init: zx.Init) void {
     defer arena_state.deinit();
     const arena = arena_state.allocator();
 
-    apply(arena, init.io) catch |err| zx.log.err("env: failed to set up credentials: {any}", .{err});
+    var batch: zx.Db.Batch = .init(arena);
+    apply(arena, init.io, &batch) catch |err| zx.log.err("env: failed to set up credentials: {any}", .{err});
+    batch.exec(zx.db) catch |err| zx.log.err("env: failed to save credentials: {any}", .{err});
 }
 
 fn secret(arena: std.mem.Allocator, name: []const u8) ?[]const u8 {
@@ -25,16 +27,16 @@ fn secret(arena: std.mem.Allocator, name: []const u8) ?[]const u8 {
     return if (val) |v| if (v.len > 0) v else null else null;
 }
 
-fn apply(arena: std.mem.Allocator, io: std.Io) !void {
-    if (secret(arena, "MEET_LINK")) |url| try put("caldav_meeting_url", url);
-    if (secret(arena, "IBKR_FLEX_QUERY_ID")) |id| try put("ibkr_flex_query_id", id);
-    if (secret(arena, "OAUTH_GITHUB_ALLOWED")) |ids| try put("oauth_github_allowed", ids);
+fn apply(arena: std.mem.Allocator, io: std.Io, batch: *zx.Db.Batch) !void {
+    if (secret(arena, "MEET_LINK")) |url| try put(batch, "caldav_meeting_url", url);
+    if (secret(arena, "IBKR_FLEX_QUERY_ID")) |id| try put(batch, "ibkr_flex_query_id", id);
+    if (secret(arena, "OAUTH_GITHUB_ALLOWED")) |ids| try put(batch, "oauth_github_allowed", ids);
 
     const user = secret(arena, "CALDAV_USER") orelse return;
     const pass = secret(arena, "CALDAV_PASS") orelse return;
-    try put("caldav_organizer_email", secret(arena, "CALDAV_ORGANIZER_EMAIL") orelse user);
+    try put(batch, "caldav_organizer_email", secret(arena, "CALDAV_ORGANIZER_EMAIL") orelse user);
 
-    if (secret(arena, "CALDAV_CALENDAR_URL")) |url| return put("caldav_calendar_url", url);
+    if (secret(arena, "CALDAV_CALENDAR_URL")) |url| return put(batch, "caldav_calendar_url", url);
     // Kept while it's still one of this account's calendars
     const current = try stored(arena, "caldav_calendar_url");
 
@@ -52,7 +54,7 @@ fn apply(arena: std.mem.Allocator, io: std.Io) !void {
     if (current) |url| zx.log.warn("env: calendar {s} no longer exists, picking another", .{url});
 
     const calendar = pick(calendars, user, secret(arena, "CALDAV_CALENDAR")) orelse return;
-    try put("caldav_calendar_url", calendar.url);
+    try put(batch, "caldav_calendar_url", calendar.url);
     zx.log.info("env: using calendar \"{s}\" for {s} ({s})", .{ calendar.name, user, calendar.url });
 }
 

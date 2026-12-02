@@ -124,8 +124,7 @@ fn save(ctx: zx.PageContext) ![]const u8 {
     const url = std.mem.trim(u8, fd.get("meeting_url") orelse "", " \t\r\n");
     if (url.len > 0 and !settings.isHttpUrl(url)) return error.InvalidUrl;
 
-    try settings.save(ctx.arena, rules);
-    try settings.setMeetingUrl(url);
+    try settings.save(ctx.arena, rules, url);
     calendars.invalidateBusy(); // cached for the old booking window
     return "ok=saved";
 }

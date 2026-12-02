@@ -101,11 +101,10 @@ pub fn syncIbkr(a: *zx.server.Action.Stateful) void {
 const reload = struct {
     var target: ?*zx.State(State) = null;
 
-    const delay_ms = 700;
+    const timer = Timer(700, run);
 
     fn schedule(outcome: zx.ActionHandle.Outcome) void {
-        if (outcome != .ok) return;
-        _ = zx.client.setTimeout(run, .fromMilliseconds(delay_ms));
+        if (outcome == .ok) timer.start();
     }
 
     fn run() void {
@@ -120,6 +119,7 @@ const reload = struct {
 };
 
 const zx = @import("zx");
+const Timer = @import("../timer.zig").Timer;
 const ui = @import("../ui.zx");
 const finance = @import("../../../finance.zig");
 const shared = @import("view.zig");

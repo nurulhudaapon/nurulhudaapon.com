@@ -27,19 +27,19 @@ pub fn get(arena: std.mem.Allocator, cat: []const u8) ?[]const u8 {
     return if (row) |r| r.val else null;
 }
 
-pub fn put(cat: []const u8, val: []const u8) !void {
-    _ = try zx.db.run("DELETE FROM credentials WHERE cat = ?1", .{cat});
-    if (val.len > 0) _ = try zx.db.run("INSERT INTO credentials (cat, val) VALUES (?1, ?2)", .{ cat, val });
+pub fn put(batch: *zx.Db.Batch, cat: []const u8, val: []const u8) !void {
+    try remove(batch, cat);
+    if (val.len > 0) _ = try batch.run("INSERT INTO credentials (cat, val) VALUES (?1, ?2)", .{ cat, val });
 }
 
-pub fn putUnlessEmpty(cat: []const u8, val: []const u8) !void {
+pub fn putUnlessEmpty(batch: *zx.Db.Batch, cat: []const u8, val: []const u8) !void {
     const trimmed = std.mem.trim(u8, val, " \t\r\n");
     if (trimmed.len == 0) return;
-    try put(cat, trimmed);
+    try put(batch, cat, trimmed);
 }
 
-pub fn remove(cat: []const u8) !void {
-    _ = try zx.db.run("DELETE FROM credentials WHERE cat = ?1", .{cat});
+pub fn remove(batch: *zx.Db.Batch, cat: []const u8) !void {
+    _ = try batch.run("DELETE FROM credentials WHERE cat = ?1", .{cat});
 }
 
 pub fn has(arena: std.mem.Allocator, cat: []const u8) bool {

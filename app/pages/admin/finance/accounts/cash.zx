@@ -121,7 +121,7 @@ fn inputName(arena: zx.Allocator, id: i64) []const u8 {
 pub fn saveBalances(a: *zx.server.Action.Stateful) void {
     const card = a.state(State);
     const arena = a.inner.arena;
-    const fd = a.inner.request.formData();
+    const fd = a.inner.request.multiFormData();
     const current = card.get();
 
     const next_rows = arena.alloc(Row, current.rows.len) catch return;
@@ -130,7 +130,7 @@ pub fn saveBalances(a: *zx.server.Action.Stateful) void {
     for (current.rows, next_rows) |r, *out| {
         out.* = r;
         out.err = "";
-        const raw = std.mem.trim(u8, fd.get(inputName(arena, r.id)) orelse "", " \t\r\n");
+        const raw = std.mem.trim(u8, fd.getValue(inputName(arena, r.id)) orelse "", " \t\r\n");
         if (raw.len == 0) continue;
         out.balance = raw;
         const balance = std.fmt.parseFloat(f64, raw) catch {
@@ -167,12 +167,11 @@ pub fn saveBalances(a: *zx.server.Action.Stateful) void {
 const reload = struct {
     var target: ?*zx.State(State) = null;
 
-    const delay_ms = 500;
+    const timer = Timer(500, run);
     const to = "/admin/finance/accounts?ok=cash_saved";
 
     fn schedule(outcome: zx.ActionHandle.Outcome) void {
-        if (outcome != .ok) return;
-        _ = zx.client.setTimeout(run, .fromMilliseconds(delay_ms));
+        if (outcome == .ok) timer.start();
     }
 
     fn run() void {
@@ -189,5 +188,6 @@ pub const saved_message = "Cash balances updated.";
 
 const std = @import("std");
 const zx = @import("zx");
+const Timer = @import("../../timer.zig").Timer;
 const finance = @import("../../../../finance.zig");
 const shared = @import("../view.zig");

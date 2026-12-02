@@ -4,40 +4,44 @@ const zx = @import("zx");
 // Rows are written only when a balance changes, so the latest row at or before
 // a day is that day's balance. Accounts with `opened_at` reach back to it.
 pub fn record() !void {
-    _ = try zx.db.run(
-        \\DELETE FROM balance_history
-        \\WHERE recorded_at < (SELECT a.opened_at FROM accounts a WHERE a.id = account_id)
-    , .{});
-    _ = try zx.db.run(
-        \\INSERT INTO balance_history (account_id, recorded_at, balance)
-        \\SELECT a.id, a.opened_at, COALESCE((
-        \\  SELECT h.balance FROM balance_history h
-        \\  WHERE h.account_id = a.id ORDER BY h.recorded_at LIMIT 1), a.net_liquidation)
-        \\FROM accounts a
-        \\WHERE a.opened_at IS NOT NULL AND NOT EXISTS (
-        \\  SELECT 1 FROM balance_history h
-        \\  WHERE h.account_id = a.id AND h.recorded_at <= a.opened_at)
-    , .{});
-    _ = try zx.db.run(
-        \\INSERT INTO balance_history (account_id, recorded_at, balance)
-        \\SELECT a.id, unixepoch('now', 'start of day'), a.net_liquidation
-        \\FROM accounts a
-        \\WHERE a.net_liquidation IS NOT (
-        \\  SELECT h.balance FROM balance_history h
-        \\  WHERE h.account_id = a.id ORDER BY h.recorded_at DESC LIMIT 1)
-        \\ON CONFLICT (account_id, recorded_at) DO UPDATE SET balance = excluded.balance
-    , .{});
+    var arena: std.heap.ArenaAllocator = .init(zx.allocator);
+    defer arena.deinit();
+    _ = try zx.db.batch(arena.allocator(), .{
+        .before_open = zx.Db.query.run(
+            \\DELETE FROM balance_history
+            \\WHERE recorded_at < (SELECT a.opened_at FROM accounts a WHERE a.id = account_id)
+        , .{}),
+        .opening = zx.Db.query.run(
+            \\INSERT INTO balance_history (account_id, recorded_at, balance)
+            \\SELECT a.id, a.opened_at, COALESCE((
+            \\  SELECT h.balance FROM balance_history h
+            \\  WHERE h.account_id = a.id ORDER BY h.recorded_at LIMIT 1), a.net_liquidation)
+            \\FROM accounts a
+            \\WHERE a.opened_at IS NOT NULL AND NOT EXISTS (
+            \\  SELECT 1 FROM balance_history h
+            \\  WHERE h.account_id = a.id AND h.recorded_at <= a.opened_at)
+        , .{}),
+        .today = zx.Db.query.run(
+            \\INSERT INTO balance_history (account_id, recorded_at, balance)
+            \\SELECT a.id, unixepoch('now', 'start of day'), a.net_liquidation
+            \\FROM accounts a
+            \\WHERE a.net_liquidation IS NOT (
+            \\  SELECT h.balance FROM balance_history h
+            \\  WHERE h.account_id = a.id ORDER BY h.recorded_at DESC LIMIT 1)
+            \\ON CONFLICT (account_id, recorded_at) DO UPDATE SET balance = excluded.balance
+        , .{}),
+    }, .{});
 }
 
 // `date` is YYYY-MM-DD (UTC).
 pub const DatedBalance = struct { date: []const u8, balance: f64 };
 
 // Broker history overwrites what was recorded that day.
-pub fn importBalances(account_id: i64, opened_on: ?[]const u8, points: []const DatedBalance) !void {
-    if (opened_on) |d| _ = try zx.db.run(
+pub fn importBalances(batch: *zx.Db.Batch, account_id: i64, opened_on: ?[]const u8, points: []const DatedBalance) !void {
+    if (opened_on) |d| _ = try batch.run(
         \\UPDATE accounts SET opened_at = unixepoch(?1) WHERE id = ?2 AND opened_at IS NULL
     , .{ d, account_id });
-    for (points) |p| _ = try zx.db.run(
+    for (points) |p| _ = try batch.run(
         \\INSERT INTO balance_history (account_id, recorded_at, balance)
         \\VALUES (?1, unixepoch(?2), ?3)
         \\ON CONFLICT (account_id, recorded_at) DO UPDATE SET balance = excluded.balance
