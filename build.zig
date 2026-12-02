@@ -2,6 +2,7 @@ const std = @import("std");
 const ziex = @import("ziex");
 const libical = @import("app/lib/ical/build_ical.zig");
 const highlight = @import("app/lib/highlight/build_highlight.zig");
+const webp = @import("app/lib/webp/build_webp.zig");
 
 pub fn build(b: *std.Build) !void {
     // --- Target and Optimize from `zig build` arguments ---
@@ -26,6 +27,7 @@ pub fn build(b: *std.Build) !void {
                 .kv = .enabled,
                 .sqlite = .enabled,
                 .cache = .enabled,
+                .bucket = .enabled,
             },
             .server = .{
                 .backend = .std,
@@ -53,6 +55,12 @@ pub fn build(b: *std.Build) !void {
         }
         // The server renders posts; the post editor's preview worker
         // (`pages/admin/posts/[slug]/worker.zig`) renders them in the browser.
+        // The post editor's image worker (`pages/admin/posts/[slug]/image.zig`) encodes WebP.
+        if (p.kind == .worker) {
+            const webp_mod = webp.addWebp(b, p.target, p.optimize);
+            p.linkLibc(webp_mod);
+            p.addImport("webp", webp_mod);
+        }
         if (p.kind != .client) {
             const highlight_mod = highlight.addHighlight(b, p.target, p.optimize);
             p.linkLibc(highlight_mod);

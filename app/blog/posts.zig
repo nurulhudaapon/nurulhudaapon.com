@@ -13,6 +13,7 @@ pub const author = "Nurul Huda (Apon)";
 
 pub const Post = struct {
     title: []const u8,
+    subtitle: ?[]const u8 = null,
     brief: []const u8,
     url: []const u8,
     slug: []const u8,
@@ -84,65 +85,6 @@ pub fn get(arena: std.mem.Allocator, io: std.Io, slug: []const u8, comptime body
     return error.PostNotFound;
 }
 
-const image_prefix = "/blog/images/";
-
-// Catch-all params (`v…/file.png`) for `/blog/images/[..]`.
-pub fn imagePaths(arena: std.mem.Allocator, io: std.Io) Error![][]const u8 {
-    const archive = try fetch(arena, io);
-
-    var seen: std.StringArrayHashMapUnmanaged(void) = .empty;
-    defer seen.deinit(arena);
-
-    var out: std.ArrayList([]const u8) = .empty;
-    errdefer {
-        for (out.items) |p| arena.free(p);
-        out.deinit(arena);
-    }
-
-    var it = archive.files.iterator();
-    while (it.next()) |entry| {
-        if (isDraftPath(entry.key_ptr.*)) continue;
-        const fm = Frontmatter.parse(entry.value_ptr.*) catch continue;
-        if (fm.isDraft()) continue;
-        try appendImagePaths(arena, entry.value_ptr.*, &seen, &out);
-    }
-
-    return try out.toOwnedSlice(arena);
-}
-
-fn appendImagePaths(
-    arena: std.mem.Allocator,
-    markdown: []const u8,
-    seen: *std.StringArrayHashMapUnmanaged(void),
-    out: *std.ArrayList([]const u8),
-) !void {
-    var start: usize = 0;
-    while (std.mem.indexOfPos(u8, markdown, start, image_prefix)) |at| {
-        var end = at + image_prefix.len;
-        while (end < markdown.len and !isUrlEnd(markdown[end])) : (end += 1) {}
-
-        const rest = markdown[at + image_prefix.len .. end];
-        if (rest.len > 0) {
-            const key = try arena.dupe(u8, rest);
-            const gop = try seen.getOrPut(arena, key);
-            if (gop.found_existing) {
-                arena.free(key);
-            } else {
-                gop.key_ptr.* = key;
-                try out.append(arena, key);
-            }
-        }
-        start = end;
-    }
-}
-
-fn isUrlEnd(c: u8) bool {
-    return switch (c) {
-        ' ', '\t', '\n', '\r', ')', '"', '\'', '<', '>', ']', '?', '#' => true,
-        else => false,
-    };
-}
-
 pub const Source = struct {
     path: []const u8,
     slug: []const u8,
@@ -193,6 +135,76 @@ pub fn source(arena: std.mem.Allocator, io: std.Io, slug: []const u8) Error!Sour
     return error.PostNotFound;
 }
 
+/// A post file as the editor sees it: the fields it edits, the body, and the
+/// rest of the frontmatter kept as written.
+pub const File = struct {
+    title: []const u8 = "",
+    subtitle: []const u8 = "",
+    cover: []const u8 = "",
+    published_at: []const u8 = "",
+    draft: bool = true,
+    meta: []const u8 = "",
+    body: []const u8 = "",
+
+    const edited = [_][]const u8{ "title", "subtitle", "slug", "cover", "status", "published_at" };
+
+    pub fn parse(markdown: []const u8) File {
+        const split = Split.init(markdown) catch return .{ .body = markdown };
+        const fm = Frontmatter.fromMeta(split.meta);
+        return .{
+            .title = fm.title orelse "",
+            .subtitle = fm.subtitle orelse "",
+            .cover = fm.cover orelse "",
+            .published_at = fm.published_at orelse "",
+            .draft = fm.isDraft(),
+            .meta = split.meta,
+            .body = std.mem.trim(u8, split.body, "\r\n"),
+        };
+    }
+
+    pub fn compose(f: File, arena: std.mem.Allocator, slug: []const u8) ![]u8 {
+        var out: std.Io.Writer.Allocating = .init(arena);
+        const w = &out.writer;
+        try w.print("---\ntitle: \"{s}\"\n", .{f.title});
+        if (f.subtitle.len > 0) try w.print("subtitle: \"{s}\"\n", .{f.subtitle});
+        try w.print("slug: {s}\nstatus: {s}\n", .{ slug, if (f.draft) "draft" else "published" });
+        if (f.published_at.len > 0) try w.print("published_at: {s}\n", .{f.published_at});
+        if (f.cover.len > 0) try w.print("cover: {s}\n", .{f.cover});
+        var lines = std.mem.splitScalar(u8, f.meta, '\n');
+        while (lines.next()) |line| {
+            const key = std.mem.trim(u8, line[0 .. std.mem.indexOfScalar(u8, line, ':') orelse 0], " \t");
+            for (edited) |e| {
+                if (std.mem.eql(u8, key, e)) break;
+            } else if (std.mem.trim(u8, line, " \t\r").len > 0) try w.print("{s}\n", .{line});
+        }
+        try w.print("\n---\n\n{s}\n", .{std.mem.trim(u8, f.body, "\n")});
+        return out.toOwnedSlice();
+    }
+};
+
+/// `My Post: Part 2` → `my-post-part-2`.
+pub fn slugify(arena: std.mem.Allocator, title: []const u8) ![]const u8 {
+    var out: std.ArrayList(u8) = .empty;
+    for (title) |c| {
+        if (std.ascii.isAlphanumeric(c)) {
+            try out.append(arena, std.ascii.toLower(c));
+        } else if (out.items.len > 0 and out.items[out.items.len - 1] != '-') try out.append(arena, '-');
+    }
+    return std.mem.trim(u8, out.items, "-");
+}
+
+/// ISO-8601 UTC, as `published_at` stores it.
+pub fn isoTimestamp(arena: std.mem.Allocator, io: std.Io) ![]const u8 {
+    const secs: u64 = @intCast(std.Io.Timestamp.now(io, .real).toSeconds());
+    const day = std.time.epoch.EpochSeconds{ .secs = secs };
+    const ymd = day.getEpochDay().calculateYearDay();
+    const md = ymd.calculateMonthDay();
+    const t = day.getDaySeconds();
+    return arena.print("{d}-{d:0>2}-{d:0>2}T{d:0>2}:{d:0>2}:{d:0>2}.000Z", .{
+        ymd.year, md.month.numeric(), md.day_index + 1, t.getHoursIntoDay(), t.getMinutesIntoHour(), t.getSecondsIntoMinute(),
+    });
+}
+
 pub const Preview = struct {
     title: []const u8,
     html: []const u8,
@@ -232,6 +244,7 @@ fn parse(arena: std.mem.Allocator, filename: []const u8, markdown: []const u8, c
     const body = std.mem.trim(u8, split.body, " \t\r\n");
     return .{
         .title = try arena.dupe(u8, title),
+        .subtitle = if (fm.subtitle) |s| try arena.dupe(u8, s) else null,
         .brief = if (fm.seo_description) |desc| try arena.dupe(u8, desc) else try brief(arena, body),
         .url = try arena.print("/blog/{s}", .{slug}),
         .slug = try arena.dupe(u8, slug),
@@ -267,6 +280,7 @@ const Split = struct {
 
 const Frontmatter = struct {
     title: ?[]const u8 = null,
+    subtitle: ?[]const u8 = null,
     slug: ?[]const u8 = null,
     status: ?[]const u8 = null,
     published_at: ?[]const u8 = null,

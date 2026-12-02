@@ -13,6 +13,12 @@ pub fn html(allocator: std.mem.Allocator, markdown: []const u8) ![]const u8 {
     defer doc.deinit();
 
     try transform(&doc, doc.root);
+    // `images/…` resolves next to the file in the repository and under `/blog/` here.
+    for (doc.link_data.items) |*link| {
+        if (std.mem.startsWith(u8, link.destination, "images/")) {
+            link.destination = try doc.arena.allocator().print("/blog/{s}", .{link.destination});
+        }
+    }
     return try markz.renderHtml(allocator, &doc);
 }
 

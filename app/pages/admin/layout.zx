@@ -1,9 +1,10 @@
 pub fn Layout(ctx: zx.LayoutContext, children: zx.Component, _: void, signed_in: ?Auth.Account) zx.Component {
     const path = ctx.request.pathname;
     const user = if (signed_in) |s| s.name else "local";
+    const rail = std.mem.eql(u8, ctx.request.cookies.get(rail_cookie) orelse "", "1");
 
     return (
-        <div @allocator={ctx.arena} class="adm">
+        <div @allocator={ctx.arena} class={if (rail) "adm adm-rail" else "adm"}>
             <input type="checkbox" id="adm-nav-toggle" class="adm-nav-toggle" aria-hidden="true" />
             <aside class="adm-sidebar">
                 <a class="adm-account" href="/admin" title="Overview">
@@ -42,6 +43,7 @@ pub fn Layout(ctx: zx.LayoutContext, children: zx.Component, _: void, signed_in:
                     <label class="adm-menu-btn" for="adm-nav-toggle" aria-label="Toggle navigation">
                         {ui.icon(ctx.arena, .menu)}
                     </label>
+                    <RailToggle @client />
                     <span class="adm-topbar-crumb">{crumb(path)}</span>
                     <div class="adm-topbar-right">
                         <a class="adm-topbar-link" href="/ask" target="_blank" rel="noopener" title="Open /ask">Ask</a>
@@ -72,7 +74,7 @@ fn NavItem(allocator: zx.Allocator, props: struct {
     badge: ?BadgeKind = null,
 }) zx.Component {
     return (
-        <a @{allocator} class={if (props.active) "adm-nav-item adm-nav-item-active" else "adm-nav-item"} href={props.href}>
+        <a @{allocator} class={if (props.active) "adm-nav-item adm-nav-item-active" else "adm-nav-item"} href={props.href} title={props.label}>
             {ui.icon(allocator, props.kind)}
             <span>{props.label}</span>
             {if (props.badge) |kind| (
@@ -130,6 +132,27 @@ const feed = struct {
         });
     }
 };
+
+const rail_cookie = "adm_rail";
+
+/// Collapses the sidebar to icons; a cookie keeps the choice across pages.
+pub fn RailToggle(ctx: *zx.ComponentCtx(struct {})) zx.Component {
+    return (
+        <button @allocator={ctx.allocator} type="button" class="adm-nav-icon adm-rail-toggle" title="Toggle sidebar" aria-label="Toggle sidebar" onclick={ctx.bind(toggleRail)}>
+            {ui.icon(ctx.allocator, .panel_left)}
+        </button>
+    );
+}
+
+fn toggleRail(_: *zx.client.Event.Stateful) void {
+    const web = zx.client.web;
+    const doc = web.document();
+    defer doc.deinit();
+    const shell = doc.querySelector(".adm") orelse return;
+    defer shell.deinit();
+    const on = shell.classList().toggle("adm-rail", null);
+    doc.setCookie(if (on) rail_cookie ++ "=1; path=/admin; max-age=31536000; samesite=lax" else rail_cookie ++ "=; path=/admin; max-age=0");
+}
 
 fn isUnder(path: []const u8, prefix: []const u8) bool {
     if (!std.mem.startsWith(u8, path, prefix)) return false;

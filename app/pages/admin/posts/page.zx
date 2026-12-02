@@ -1,9 +1,18 @@
 pub fn Page(ctx: zx.PageContext) !zx.Component {
     const sources = try posts.sources(ctx.arena, ctx.io);
+    const unsaved = try siteDrafts(ctx.arena, sources);
 
     return (
         <div @allocator={ctx.arena} class="adm-page-fill">
-            <ui.PageHeader title="Posts" description="Markdown files from the blogs repository. Edits are previews and drafts only; nothing is pushed to GitHub." />
+            <div class="adm-toolbar">
+                <div class="adm-toolbar-main">
+                    <h1 class="adm-page-title">Posts</h1>
+                    <div class="adm-page-actions">
+                        <a class="adm-btn adm-btn-primary" href="/admin/posts/new">{ui.icon(ctx.arena, .plus)} New post</a>
+                    </div>
+                </div>
+                <p class="adm-page-desc">Markdown files in the blog's git repository. Drafts and images stay on this site until you publish, which commits them.</p>
+            </div>
             <div class="adm-card adm-scroll">
                 <table class="adm-table">
                     <thead>
@@ -15,6 +24,17 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                         </tr>
                     </thead>
                     <tbody>
+                        {for (unsaved) |slug| (
+                            <tr>
+                                <td>
+                                    <a class="adm-table-title" href=`/admin/posts/{slug}`>{slug}</a>
+                                    <span class="adm-table-sub">Not published yet</span>
+                                </td>
+                                <td><span class="adm-badge adm-badge-accent">Draft</span></td>
+                                <td class="adm-hide-sm">-</td>
+                                <td class="adm-hide-sm">-</td>
+                            </tr>
+                        )}
                         {for (sources) |p| (
                             <tr>
                                 <td>
@@ -35,8 +55,20 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
+// Drafts of new posts, saved here before their first publish.
+fn siteDrafts(arena: zx.Allocator, sources: []const posts.Source) ![]const []const u8 {
+    var out: std.ArrayList([]const u8) = .empty;
+    for (try zx.kv.scoped(.admin_drafts).list(arena, "")) |slug| {
+        for (sources) |s| {
+            if (std.mem.eql(u8, s.slug, slug)) break;
+        } else try out.append(arena, slug);
+    }
+    return out.items;
+}
+
 pub const options: zx.PageOptions = .{ .rendering = .request };
 
+const std = @import("std");
 const zx = @import("zx");
 const ui = @import("../ui.zx");
 const posts = @import("../../../blog.zig").posts;

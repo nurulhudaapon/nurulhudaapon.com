@@ -8,7 +8,7 @@ type SyncMessage = { id: number };
 
 type QueueEnv = Env & { CALENDAR_SYNC: Queue<SyncMessage> };
 
-const app = new Ziex<QueueEnv>({ module, kv: "KV", db: "DB" });
+const app = new Ziex<QueueEnv>({ module, kv: "KV", db: "DB", bucket: "BUCKET" });
 
 function syncMessages(ids: string) {
 	return ids

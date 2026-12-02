@@ -1,6 +1,5 @@
 const std = @import("std");
 const zx = @import("zx");
-const github = @import("../github.zig");
 
 pub const Archive = struct {
     files: std.StringArrayHashMapUnmanaged([]u8) = .empty,
@@ -102,7 +101,7 @@ pub const Repository = struct {
     url: []const u8,
     ref: ?[]const u8 = null,
 
-    // A `file://` URL reads `.md` files from that local directory instead of GitHub.
+    // A `file://` URL reads `.md` files from that local directory instead of the remote.
     pub fn archive(repo: Repository, arena: std.mem.Allocator, io: std.Io) !Archive {
         if (localPath(repo.url)) |path| return Archive.fromDirectory(arena, io, path);
         return (try Remote.init(arena, io, repo.url, repo.ref orelse "main")).archive();
@@ -118,6 +117,23 @@ pub const Repository = struct {
         }
         return (try Remote.init(arena, io, repo.url, repo.ref orelse "HEAD")).readFile(path);
     }
+
+    pub const File = struct { path: []const u8, content: []const u8 };
+
+    // Creates or replaces `files` in one commit on `ref`.
+    pub fn commit(repo: Repository, arena: std.mem.Allocator, io: std.Io, files: []const File, message: []const u8) !void {
+        for (files) |f| if (!isSafeRelative(f.path)) return error.InvalidPath;
+        if (localPath(repo.url)) |root| {
+            var dir = try openDir(io, root, .{});
+            defer dir.close(io);
+            for (files) |f| {
+                if (std.fs.path.dirname(f.path)) |parent| try dir.createDirPath(io, parent);
+                try dir.writeFile(io, .{ .sub_path = f.path, .data = f.content });
+            }
+            return;
+        }
+        return (try Remote.init(arena, io, repo.url, repo.ref orelse "main")).commit(files, message);
+    }
 };
 
 pub const blogs: Repository = .{
@@ -125,12 +141,8 @@ pub const blogs: Repository = .{
     .ref = "main",
 };
 
-// A cached archive is trusted this long before asking GitHub whether the tip moved.
+// A cached archive is trusted this long before asking the remote whether the tip moved.
 const freshness_ttl: std.Io.Duration = .fromSeconds(5 * 60);
-
-// Raw files are also dropped whenever the archive is rebuilt for a new tip; the TTL
-// keeps a failed tip check from pinning a stale file forever.
-const file_ttl: std.Io.Duration = .fromSeconds(60 * 60);
 
 const Remote = struct {
     arena: std.mem.Allocator,
@@ -189,37 +201,55 @@ const Remote = struct {
         try r.kv.put(archive_key, try a.encode(r.arena), .{});
         if (head) |sha| r.kv.put(sha_key, sha, .{}) catch {};
         r.kv.put(fresh_key, "1", .{ .ttl = freshness_ttl }) catch {};
-        r.dropFiles();
         return a;
     }
 
+    // Callers keep what they need (`store.zig` mirrors images to the bucket).
     fn readFile(r: Remote, path: []const u8) ![]u8 {
-        const cache_key = try r.arena.print("file:{s}/{s}:{s}:{s}", .{ r.owner, r.name, r.ref, path });
-        defer r.arena.free(cache_key);
-
-        if (try r.kv.get(r.arena, cache_key)) |cached| return cached;
-
         const url = try r.arena.print("https://raw.githubusercontent.com/{s}/{s}/{s}/{s}", .{ r.owner, r.name, r.ref, path });
-        defer r.arena.free(url);
-
-        const body = r.get(url, "*/*") catch |err| switch (err) {
-            error.RepositoryNotFound => return error.FileNotFound,
-            else => return err,
+        return r.get(url, "*/*") catch |err| switch (err) {
+            error.RepositoryNotFound => error.FileNotFound,
+            else => err,
         };
-        errdefer r.arena.free(body);
+    }
 
-        try r.kv.put(cache_key, body, .{ .ttl = file_ttl });
-        return body;
+    // Git Data API: blobs, a tree on top of the tip's, a commit, then the ref.
+    fn commit(r: Remote, files: []const Repository.File, message: []const u8) !void {
+        const api = try r.arena.print("https://api.github.com/repos/{s}/{s}/git", .{ r.owner, r.name });
+        const Sha = struct { sha: []const u8 };
+
+        const ref = try r.json(struct { object: Sha }, .GET, try r.arena.print("{s}/ref/heads/{s}", .{ api, r.ref }), null);
+        const parent = try r.json(struct { tree: Sha }, .GET, try r.arena.print("{s}/commits/{s}", .{ api, ref.object.sha }), null);
+
+        const Entry = struct { path: []const u8, mode: []const u8 = "100644", type: []const u8 = "blob", sha: []const u8 };
+        const entries = try r.arena.alloc(Entry, files.len);
+        for (files, entries) |f, *e| {
+            const encoded = try r.arena.alloc(u8, std.base64.standard.Encoder.calcSize(f.content.len));
+            const blob = try r.json(Sha, .POST, try r.arena.print("{s}/blobs", .{api}), .{
+                .content = std.base64.standard.Encoder.encode(encoded, f.content),
+                .encoding = "base64",
+            });
+            e.* = .{ .path = f.path, .sha = blob.sha };
+        }
+        const tree = try r.json(Sha, .POST, try r.arena.print("{s}/trees", .{api}), .{ .base_tree = parent.tree.sha, .tree = entries });
+        const created = try r.json(Sha, .POST, try r.arena.print("{s}/commits", .{api}), .{
+            .message = message,
+            .tree = tree.sha,
+            .parents = &[_][]const u8{ref.object.sha},
+        });
+        _ = try r.json(Sha, .PATCH, try r.arena.print("{s}/refs/heads/{s}", .{ api, r.ref }), .{ .sha = created.sha });
+
+        r.kv.delete(try r.key("archive-fresh")) catch {};
+    }
+
+    fn json(r: Remote, comptime T: type, method: zx.http.Method, url: []const u8, body: anytype) !T {
+        const payload = if (@TypeOf(body) == @TypeOf(null)) null else try std.fmt.allocPrint(r.arena, "{f}", .{std.json.fmt(body, .{})});
+        const res = try r.send(method, url, "application/vnd.github+json", payload);
+        return std.json.parseFromSliceLeaky(T, r.arena, res, .{ .ignore_unknown_fields = true });
     }
 
     fn key(r: Remote, comptime kind: []const u8) ![]const u8 {
         return r.arena.print(kind ++ ":{s}/{s}:{s}", .{ r.owner, r.name, r.ref });
-    }
-
-    fn dropFiles(r: Remote) void {
-        const prefix = r.arena.print("file:{s}/{s}:", .{ r.owner, r.name }) catch return;
-        const keys = r.kv.list(r.arena, prefix) catch return;
-        for (keys) |k| r.kv.delete(k) catch {};
     }
 
     fn tip(r: Remote) ![]u8 {
@@ -246,6 +276,10 @@ const Remote = struct {
     }
 
     fn get(r: Remote, url: []const u8, accept: []const u8) ![]u8 {
+        return r.send(.GET, url, accept, null);
+    }
+
+    fn send(r: Remote, method: zx.http.Method, url: []const u8, accept: []const u8, payload: ?[]const u8) ![]u8 {
         var headers: std.ArrayList(zx.http.Header) = .empty;
         defer headers.deinit(r.arena);
         try headers.appendSlice(r.arena, &.{
@@ -258,13 +292,15 @@ const Remote = struct {
         defer client.deinit();
         const response = try client.fetch(.{
             .url = url,
+            .method = method,
+            .payload = payload,
             .headers = headers.items,
             .timeout = .{ .duration = .{ .raw = .fromMilliseconds(120_000), .clock = .awake } },
         });
         defer response.deinit(r.arena);
 
         if (response.status.class() != .success) {
-            zx.log.warn("git: GET {s} returned {d}", .{ url, @backingInt(response.status) });
+            zx.log.warn("git: {t} {s} returned {d}", .{ method, url, @backingInt(response.status) });
             if (response.status == .not_found) return error.RepositoryNotFound;
             return error.NetworkError;
         }
@@ -272,11 +308,27 @@ const Remote = struct {
     }
 };
 
+pub const secret_names = [_][]const u8{ "GIT_USERNAME", "GIT_PASSWORD" };
+
+/// Secrets the remote needs for writing that aren't set.
+pub fn missingSecrets(arena: std.mem.Allocator) ![]const []const u8 {
+    var missing: std.ArrayList([]const u8) = .empty;
+    for (secret_names) |name| if (try secret(arena, name) == null) try missing.append(arena, name);
+    return missing.items;
+}
+
+fn secret(arena: std.mem.Allocator, name: []const u8) !?[]const u8 {
+    const value = try zx.secrets.get(arena, name) orelse return null;
+    return if (value.len > 0) value else null;
+}
+
+// HTTP basic auth with the `GIT_USERNAME`/`GIT_PASSWORD` secrets; reads go anonymous without them.
 fn authorization(arena: std.mem.Allocator) !?[]const u8 {
-    if (github.authorization()) |auth| return auth;
-    const token = std.mem.span(std.c.getenv("GITHUB_TOKEN") orelse return null);
-    if (token.len == 0) return null;
-    return try arena.print("Bearer {s}", .{token});
+    const user = try secret(arena, secret_names[0]) orelse return null;
+    const pass = try secret(arena, secret_names[1]) orelse return null;
+    const plain = try arena.print("{s}:{s}", .{ user, pass });
+    const encoded = try arena.alloc(u8, std.base64.standard.Encoder.calcSize(plain.len));
+    return try arena.print("Basic {s}", .{std.base64.standard.Encoder.encode(encoded, plain)});
 }
 
 fn localPath(url: []const u8) ?[]const u8 {
