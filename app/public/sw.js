@@ -1,9 +1,9 @@
 // Admin dashboard offline shell: keep /admin responses and static assets in cache so the
 // installed app stays usable without a network. Public pages are not hard-cached; they use
 // Speculation Rules instead, and richer offline sync can come later via local SQLite.
-const CACHE = "site-v3";
+const CACHE = "site-v4";
 const ADMIN = /^\/admin(\/|$)/;
-const STATIC = /^\/(assets|icons)(\/|$)|^\/(favicon\.ico|manifest\.webmanifest|admin\.webmanifest|pwa\.js|og\/avatar\.png)$/;
+const STATIC = /^\/(assets|icons)(\/|$)|^\/(favicon\.ico|manifest\.webmanifest|admin\.webmanifest|pwa\.js)$/;
 const UNCACHED = /^\/(auth|api|mcp|internal|calendar|\.well-known)(\/|$)/;
 // After a form post, pages may show what it changed: skip the cache for a moment.
 let freshUntil = 0;

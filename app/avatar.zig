@@ -8,7 +8,12 @@ const gray_key = "github-avatar-gray";
 
 pub fn fetch(arena: std.mem.Allocator, io: std.Io) ![]const u8 {
     const kv = zx.kv.scoped(.avatar);
-    if (try kv.get(arena, color_key)) |cached| return cached;
+    if (try kv.get(arena, color_key)) |cached| {
+        // Drop UTF-8-mangled or otherwise invalid entries and refetch.
+        if (mime(cached) != null) return cached;
+        zx.log.warn("avatar: ignoring invalid cached image ({d} bytes)", .{cached.len});
+        kv.delete(color_key) catch {};
+    }
 
     var client: zx.http.Client = .{ .io = io, .allocator = arena };
     defer client.deinit();
@@ -25,6 +30,10 @@ pub fn fetch(arena: std.mem.Allocator, io: std.Io) ![]const u8 {
         zx.log.warn("avatar: fetch failed status={d}", .{@backingInt(response.status)});
         return error.NetworkError;
     }
+    if (mime(response.body) == null) {
+        zx.log.warn("avatar: fetch returned non-image body ({d} bytes)", .{response.body.len});
+        return error.InvalidResponse;
+    }
 
     try kv.put(color_key, response.body, .{});
     return try arena.dupe(u8, response.body);
@@ -33,7 +42,11 @@ pub fn fetch(arena: std.mem.Allocator, io: std.Io) ![]const u8 {
 // Falls back to the color image when it can't be desaturated.
 pub fn gray(arena: std.mem.Allocator, io: std.Io) ![]const u8 {
     const kv = zx.kv.scoped(.avatar);
-    if (try kv.get(arena, gray_key)) |cached| return cached;
+    if (try kv.get(arena, gray_key)) |cached| {
+        if (mime(cached) != null) return cached;
+        zx.log.warn("avatar: ignoring invalid cached gray image ({d} bytes)", .{cached.len});
+        kv.delete(gray_key) catch {};
+    }
 
     const color = try fetch(arena, io);
     const out = grayscale(arena, color) catch |err| {
