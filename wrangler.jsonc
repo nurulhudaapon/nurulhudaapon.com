@@ -45,7 +45,7 @@
 	},
 	"build": {
 		"watch_dir": "./app",
-		"command": "zig build zx -- build --target wasm32-wasi --release small --prerender",
+		"command": "zig build zx -- build --target wasm32-wasi",
 	},
 	"assets": {
 		"directory": "./zig-out/static",

@@ -1,11 +1,18 @@
-// Native-feeling navigation for the installed app, with sw.js: links are fetched as
-// soon as a finger touches them, a newer copy of the open page is swapped in, and a
-// loader shows when a navigation isn't instant.
+// Service worker for the admin offline shell, plus light intent warming of /admin links.
+// Public pages rely on Speculation Rules (see layout navigation = .document) instead of
+// hard-caching HTML here.
 (() => {
     if (!("serviceWorker" in navigator)) return;
     navigator.serviceWorker.register("/sw.js");
 
     const standalone = matchMedia("(display-mode: standalone)").matches || navigator.standalone === true;
+    const isAdminHref = (href) => {
+        try {
+            return /^\/admin(\/|$)/.test(new URL(href, location.href).pathname);
+        } catch {
+            return false;
+        }
+    };
 
     // The worker showed this page from cache and a different copy has arrived. Reload
     // to show it (from cache, so instantly), unless the reader is typing, or it was
@@ -32,10 +39,11 @@
         return url.href;
     };
 
-    // Fetching through the worker leaves the page in its cache for the tap.
+    // Only warm admin URLs into the SW cache (dashboard offline). Public prefetch is
+    // handled by Speculation Rules on main pages.
     const warmed = new Set();
     const warm = (href) => {
-        if (!href || warmed.has(href)) return;
+        if (!href || warmed.has(href) || !isAdminHref(href)) return;
         warmed.add(href);
         fetch(href, { credentials: "same-origin" }).catch(() => warmed.delete(href));
     };
@@ -48,8 +56,8 @@
         const href = target(event.target);
         if (href) hover = setTimeout(() => warm(href), 65);
     });
-    // In the app, also warm the navigation once the page is idle.
-    if (standalone) {
+    // In the installed admin app, also warm the sidebar once the page is idle.
+    if (standalone && location.pathname.startsWith("/admin")) {
         const idle = window.requestIdleCallback || ((fn) => setTimeout(fn, 1500));
         addEventListener("load", () => idle(() => {
             for (const link of document.querySelectorAll("nav a[href]")) warm(target(link));
@@ -58,6 +66,7 @@
 
     // There is no browser loading bar in the app, so show one when a navigation
     // takes more than a moment.
+    if (!standalone) return;
     const loader = document.createElement("div");
     loader.className = "pwa-loader";
     loader.setAttribute("aria-hidden", "true");

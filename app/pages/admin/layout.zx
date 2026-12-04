@@ -176,6 +176,9 @@ fn crumb(path: []const u8) []const u8 {
     return "Overview";
 }
 
+// Keep the admin shell mounted across routes; public pages use Speculation Rules instead.
+pub const options: zx.LayoutOptions = .{ .navigation = .segment };
+
 const std = @import("std");
 const zx = @import("zx");
 const ui = @import("ui.zx");

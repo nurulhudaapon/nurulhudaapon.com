@@ -1,8 +1,9 @@
-// Makes the installed app feel native: pages open instantly from cache while a fresh
-// copy is fetched, and the page is told when that copy differs so it can swap it in
-// (see pwa.js). Offline, the cache is all there is.
-const CACHE = "site-v2";
+// Admin dashboard offline shell: keep /admin responses and static assets in cache so the
+// installed app stays usable without a network. Public pages are not hard-cached; they use
+// Speculation Rules instead, and richer offline sync can come later via local SQLite.
+const CACHE = "site-v3";
 const ADMIN = /^\/admin(\/|$)/;
+const STATIC = /^\/(assets|icons)(\/|$)|^\/(favicon\.ico|manifest\.webmanifest|admin\.webmanifest|pwa\.js|og\/avatar\.png)$/;
 const UNCACHED = /^\/(auth|api|mcp|internal|calendar|\.well-known)(\/|$)/;
 // After a form post, pages may show what it changed: skip the cache for a moment.
 let freshUntil = 0;
@@ -31,10 +32,19 @@ self.addEventListener("fetch", (event) => {
     }
     if (UNCACHED.test(url.pathname) || request.headers.has("range")) return;
 
-    event.respondWith(staleWhileRevalidate(event, request));
+    const path = url.pathname;
+    if (ADMIN.test(path)) {
+        event.respondWith(staleWhileRevalidate(event, request, { put: true, offline: "/admin" }));
+        return;
+    }
+    if (STATIC.test(path)) {
+        event.respondWith(staleWhileRevalidate(event, request, { put: true }));
+        return;
+    }
+    // Public HTML and other GETs go to the network; no page shell is stored.
 });
 
-async function staleWhileRevalidate(event, request) {
+async function staleWhileRevalidate(event, request, { put = false, offline } = {}) {
     const cache = await caches.open(CACHE);
     const cached = Date.now() < freshUntil ? undefined : await cache.match(request, { ignoreVary: true });
     // Kept to compare with the fresh copy; the browser reads `shown`.
@@ -43,7 +53,7 @@ async function staleWhileRevalidate(event, request) {
     const network = fetch(request).then(async (response) => {
         if (!response.ok || response.type !== "basic") return response;
         fetchedAt.set(request.url, Date.now());
-        await cache.put(request, response.clone());
+        if (put) await cache.put(request, response.clone());
         if (cached && request.mode === "navigate" && await differs(cached, response.clone())) {
             const client = await self.clients.get(event.resultingClientId || event.clientId);
             client?.postMessage({ type: "page-updated", url: request.url });
@@ -55,8 +65,10 @@ async function staleWhileRevalidate(event, request) {
         try {
             return await network;
         } catch (err) {
-            const fallback = request.mode === "navigate" ? await cache.match("/") : undefined;
-            if (fallback) return fallback;
+            if (offline && request.mode === "navigate") {
+                const fallback = await cache.match(offline);
+                if (fallback) return fallback;
+            }
             throw err;
         }
     }
