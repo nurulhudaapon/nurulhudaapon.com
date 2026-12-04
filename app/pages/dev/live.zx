@@ -12,11 +12,11 @@ pub fn RepoStats(ctx: *zx.ComponentCtx(struct { repo: []const u8, stars: u32, fo
     return (
         <span @allocator={alloc} class="stats">
             <span class="stat" title="Stars">
-                {icons.Star(alloc)}
+                <icons.Star />
                 {github.compact(alloc, c.stars)}
             </span>
             <span class="stat" title="Forks">
-                {icons.Fork(alloc)}
+                <icons.Fork />
                 {github.compact(alloc, c.forks)}
             </span>
         </span>

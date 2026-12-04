@@ -13,7 +13,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                     <Navbar />
                 </div>
                 <a href="/blog" class="back-to-blog">
-                    {icons.ArrowLeft(ctx.arena)}
+                    <icons.ArrowLeft />
                     Back to Blog
                 </a>
                 <article>

@@ -136,14 +136,14 @@ fn originFromUrl(url: []const u8) ?[]const u8 {
     return url[0 .. scheme_end + 3 + path_start];
 }
 
-fn icon(allocator: zx.Allocator, kind: Icon) zx.Component {
+fn icon(_: zx.Allocator, kind: Icon) zx.Component {
     return switch (kind) {
-        .email => icons.Email(allocator),
-        .github => icons.GitHub(allocator),
-        .npm => icons.Npm(allocator),
-        .x => icons.X(allocator),
-        .linkedin => icons.LinkedIn(allocator),
-        .youtube => icons.YouTube(allocator),
+        .email => (<icons.Email />),
+        .github => (<icons.GitHub />),
+        .npm => (<icons.Npm />),
+        .x => (<icons.X />),
+        .linkedin => (<icons.LinkedIn />),
+        .youtube => (<icons.YouTube />),
     };
 }
 

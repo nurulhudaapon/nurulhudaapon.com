@@ -32,11 +32,11 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                     {if (has_repos) (
                         <a class="btn btn-primary" href="#projects">
                             Explore projects
-                            {icons.ArrowRight(alloc)}
+                            <icons.ArrowRight />
                         </a>
                     )}
                     <a class="btn btn-ghost" href={components.github_url} target="_blank" rel="noopener">
-                        {icons.GitHub(alloc)}
+                        <icons.GitHub/>
                         nurulhudaapon
                     </a>
                 </div>
@@ -77,7 +77,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                         {if (has_featured) (<RepoStats @client repo={repos[0].full_name} stars={repos[0].stargazers_count} forks={repos[0].forks_count} />)}
                         <a class="chip-link" href="https://ziex.dev" target="_blank" rel="noopener">
                             ziex.dev
-                            {icons.ArrowUpRight(alloc)}
+                            <icons.ArrowUpRight />
                         </a>
                     </div>
                 </div>
@@ -98,7 +98,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                         </div>
                         <a class="see-all" href={repos_url} target="_blank" rel="noopener">
                             All repositories
-                            {icons.ArrowUpRight(alloc)}
+                            <icons.ArrowUpRight />
                         </a>
                     </div>
 
@@ -127,7 +127,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                                     <RepoStats @client repo={p.full_name} stars={p.stargazers_count} forks={p.forks_count} />
                                     {if (homepage(p)) |url| (
                                         <a class="card-home" href={url} target="_blank" rel="noopener" aria-label={p.name}>
-                                            {icons.ArrowUpRight(alloc)}
+                                            <icons.ArrowUpRight/>
                                         </a>
                                     )}
                                 </div>
@@ -145,7 +145,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                             <a href={link.href} target="_blank" rel="noopener">
                                 <span class="built-name">{link.name}</span>
                                 <span class="built-note">{link.note}</span>
-                                {icons.ArrowUpRight(alloc)}
+                                <icons.ArrowUpRight />
                             </a>
                         </li>
                     )}

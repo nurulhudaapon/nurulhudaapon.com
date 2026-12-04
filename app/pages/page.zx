@@ -1,6 +1,6 @@
-pub fn Page(ctx: zx.PageContext) zx.Component {
+pub fn Page() zx.Component {
     return (
-        <main @allocator={ctx.arena} class="page-home">
+        <main class="page-home">
             <div class="home-copy">
                 <h1 class="home-name">Nurul Huda (Apon)</h1>
                 <h2 class="home-role">
