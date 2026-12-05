@@ -1,4 +1,4 @@
-<img src="https://nurulhudaapon.com/og/home.png" alt="nurulhudaapon.com social preview"  />
+<img src="https://nurulhudaapon.com/og/home.png?v=2" alt="nurulhudaapon.com social preview"  />
 <p></p>
 <p align="center">
 	<a href="https://nurulhudaapon.com">Home</a> ·

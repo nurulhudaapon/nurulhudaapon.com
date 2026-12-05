@@ -3,8 +3,9 @@ pub fn GET(ctx: zx.RouteContext) !void {
     const name = pathname["/og/".len..(pathname.len - ".png".len)];
 
     if (std.mem.eql(u8, name, "avatar")) {
-        const bytes = try avatar.fetch(ctx.arena, ctx.io);
-        ctx.response.setContentType(avatar.contentType(bytes));
+        // Always PNG so the `.png` route and LunaSVG OG embeds agree on format.
+        const bytes = try avatar.png(ctx.arena, ctx.io);
+        ctx.response.setContentType(.@"image/png");
         ctx.response.headers.append("Cache-Control", "public, max-age=86400");
         ctx.response.text(bytes);
         return;
