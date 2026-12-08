@@ -46,7 +46,9 @@ pub fn gate(arena: std.mem.Allocator, visitor_id: []const u8, ip_hash: []const u
     return .ok;
 }
 
-pub fn setAnswer(id: i64, answer: []const u8) !void {
+pub fn setAnswer(id: i64, raw: []const u8) !void {
+    const answer = std.mem.trim(u8, raw, " \t\r\n");
+    if (answer.len == 0) return error.EmptyAnswer;
     _ = try zx.db.run(
         \\UPDATE questions SET answer = ?1, seen_at = NULL WHERE id = ?2 AND deleted = 0
     , .{ answer, id });

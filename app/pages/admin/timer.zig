@@ -3,8 +3,7 @@ pub fn Timer(comptime delay_ms: i64, comptime func: fn () void) type {
     return struct {
         var pending: ?std.Io.Future(void) = null;
 
-        pub fn start() void {
-            const io = zx.Io.Web.io();
+        pub fn start(io: std.Io) void {
             pending = io.concurrent(run, .{ io, pending }) catch return;
         }
 
@@ -20,4 +19,3 @@ pub fn Timer(comptime delay_ms: i64, comptime func: fn () void) type {
 }
 
 const std = @import("std");
-const zx = @import("zx");

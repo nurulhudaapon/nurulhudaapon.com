@@ -229,7 +229,7 @@ const BalanceState = struct {
     form_key: u32 = 0,
 };
 
-pub fn BalanceCard(ctx: *zx.ComponentCtx(BalanceProps)) zx.Component {
+pub fn BalanceCard(ctx: *zx.ComponentContext(BalanceProps)) zx.Component {
     const p = ctx.props;
     const card = ctx.state(BalanceState, .{
         .id = p.id,
@@ -297,7 +297,7 @@ pub fn updateBalance(a: *zx.server.Action.Stateful) void {
         };
         return card.set(next);
     };
-    shared.changed();
+    finance.changed();
 
     next.amount = finance.format.money(arena, input.balance, next.currency);
     next.updated = "just now";

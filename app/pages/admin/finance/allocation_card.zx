@@ -16,7 +16,7 @@ const State = struct {
 
 // Render inline like `AccountsPanel`: the trend tab's server event is only
 // registered when this card renders.
-pub fn AllocationCard(ctx: *zx.ComponentCtx(struct { allocations: []const finance.allocations.Actual })) zx.Component {
+pub fn AllocationCard(ctx: *zx.ComponentContext(struct { allocations: []const finance.allocations.Actual })) zx.Component {
     const card = ctx.state(State, .{});
     const alloc = ctx.allocator;
     const state = card.get();

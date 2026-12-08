@@ -1,6 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const github = @import("../github.zig");
+const settings = @import("../schedule/settings.zig");
 
 // Secrets from `zx.secrets` (`.env` locally, Worker secrets in prod) win over the db.
 const secrets = std.StaticStringMap([]const u8).initComptime(.{
@@ -50,6 +51,51 @@ pub fn apply(arena: std.mem.Allocator) void {
     if (get(arena, "github_token")) |token| {
         github.setToken(token) catch |err| zx.log.warn("credentials: github token: {any}", .{err});
     }
+}
+
+pub const Secret = union(enum) { keep, set: []const u8, clear };
+
+/// What /admin/settings changes; null and `.keep` leave a value as it is.
+pub const Update = struct {
+    ibkr_flex_token: Secret = .keep,
+    ibkr_flex_query_id: ?[]const u8 = null,
+    caldav_username: ?[]const u8 = null,
+    caldav_password: Secret = .keep,
+    caldav_calendar_url: ?[]const u8 = null,
+    caldav_organizer_email: ?[]const u8 = null,
+    caldav_meeting_url: ?[]const u8 = null,
+    github_token: Secret = .keep,
+    mcp_token: Secret = .keep,
+    mcp_token_ttl_days: ?u32 = null,
+};
+
+/// Returns whether a secret was cleared.
+pub fn update(arena: std.mem.Allocator, u: Update) !bool {
+    if (u.caldav_meeting_url) |url| if (url.len > 0 and !settings.isHttpUrl(std.mem.trim(u8, url, " \t\r\n"))) return error.InvalidUrl;
+    if (u.mcp_token_ttl_days) |days| if (days < 1 or days > mcp_token_ttl_days_max) return error.InvalidTtl;
+
+    var batch: zx.Db.Batch = .init(arena);
+    var cleared = false;
+    const info = @typeInfo(Update).@"struct";
+    inline for (info.field_names, info.field_types) |cat, T| {
+        const value = @field(u, cat);
+        switch (T) {
+            Secret => switch (value) {
+                .keep => {},
+                .set => |secret| try putUnlessEmpty(&batch, cat, secret),
+                .clear => {
+                    try remove(&batch, cat);
+                    cleared = true;
+                },
+            },
+            ?[]const u8 => if (value) |v| try put(&batch, cat, std.mem.trim(u8, v, " \t\r\n")),
+            ?u32 => if (value) |n| try put(&batch, cat, try arena.print("{d}", .{n})),
+            else => @compileError("credentials.Update: unhandled field " ++ cat),
+        }
+    }
+    try batch.exec(zx.db);
+    apply(arena);
+    return cleared;
 }
 
 pub const Ibkr = struct {

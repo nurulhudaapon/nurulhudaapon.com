@@ -3,7 +3,7 @@ const Counts = struct {
     forks: u32 = 0,
 };
 
-pub fn RepoStats(ctx: *zx.ComponentCtx(struct { repo: []const u8, stars: u32, forks: u32 })) zx.Component {
+pub fn RepoStats(ctx: *zx.ComponentContext(struct { repo: []const u8, stars: u32, forks: u32 })) zx.Component {
     const counts = ctx.state(Counts, .{ .stars = ctx.props.stars, .forks = ctx.props.forks });
     if (comptime zx.platform.role == .client) feed.watch(ctx.io, ctx.props.repo, counts);
 
@@ -23,7 +23,7 @@ pub fn RepoStats(ctx: *zx.ComponentCtx(struct { repo: []const u8, stars: u32, fo
     );
 }
 
-pub fn TotalStat(ctx: *zx.ComponentCtx(struct { metric: enum { stars, forks }, value: u32 })) zx.Component {
+pub fn TotalStat(ctx: *zx.ComponentContext(struct { metric: enum { stars, forks }, value: u32 })) zx.Component {
     const initial: Counts = switch (ctx.props.metric) {
         .stars => .{ .stars = ctx.props.value },
         .forks => .{ .forks = ctx.props.value },

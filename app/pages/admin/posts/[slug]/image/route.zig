@@ -2,11 +2,11 @@
 pub fn PUT(ctx: zx.RouteContext) !void {
     const slug = ctx.request.params.get("slug") orelse return error.MissingParameter;
     const bytes = ctx.request.text() orelse "";
-    if (bytes.len == 0 or bytes.len > max_bytes or !std.mem.eql(u8, slug, try posts.slugify(ctx.arena, slug))) {
-        ctx.response.setStatus(.bad_request);
-        return ctx.response.text("Expected an image of at most 10 MB.");
-    }
-    const src = store.stageImage(ctx.arena, slug, ctx.request.query.get("name") orelse "image", bytes, info(ctx)) catch |err| {
+    const src = publishing.stageImage(ctx.arena, slug, ctx.request.query.get("name") orelse "image", bytes, info(ctx)) catch |err| {
+        if (err == error.InvalidImage) {
+            ctx.response.setStatus(.bad_request);
+            return ctx.response.text("Expected an image of at most 10 MB.");
+        }
         zx.log.err("posts: image upload for {s} failed: {any}", .{ slug, err });
         ctx.response.setStatus(.bad_gateway);
         return ctx.response.text("Couldn't store the image.");
@@ -39,11 +39,9 @@ fn info(ctx: zx.RouteContext) ?store.Info {
     return .parse(h.get("x-image-width") orelse return null, h.get("x-image-height") orelse return null, h.get("x-image-placeholder") orelse "");
 }
 
-const max_bytes = 10 * 1024 * 1024;
-
 pub const options = zx.RouteOptions{ .rendering = .request };
 
 const std = @import("std");
 const zx = @import("zx");
-const posts = @import("../../../../../blog.zig").posts;
+const publishing = @import("../../../../../blog.zig").publishing;
 const store = @import("../../../../../blog.zig").store;

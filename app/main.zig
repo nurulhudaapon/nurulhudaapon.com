@@ -6,9 +6,7 @@ const credentials = @import("db/credentials.zig");
 const github = @import("github.zig");
 
 pub fn main(init: zx.Init) !void {
-    // The browser build gets std.process.Init.Minimal, which has no io.
-    const io = if (@hasField(zx.Init, "io")) init.io else {};
-    var app = try zx.App.init(init, io, zx.allocator, .{}, {});
+    var app = try zx.App.init(init, zx.allocator, .{}, {});
     defer app.deinit();
 
     try migration.run();

@@ -81,7 +81,7 @@ const AccountInput = struct {
     opened_on: []const u8,
 };
 
-pub fn AccountForm(ctx: *zx.ComponentCtx(Props)) zx.Component {
+pub fn AccountForm(ctx: *zx.ComponentContext(Props)) zx.Component {
     const account = ctx.props.account;
     const form = ctx.state(FormState, .{
         .id = account.id,
@@ -254,7 +254,7 @@ pub fn save(a: *zx.server.Action.Stateful) void {
         };
         return form.set(next);
     };
-    shared.changed();
+    finance.changed();
 
     next.tone = .ok;
     next.new_group = false;

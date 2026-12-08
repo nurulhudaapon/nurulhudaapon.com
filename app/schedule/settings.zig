@@ -1,6 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const slots = @import("slots.zig");
+const calendars = @import("calendars.zig");
 const credentials = @import("../db/credentials.zig");
 
 const Rules = slots.Rules;
@@ -45,6 +46,14 @@ pub fn save(arena: std.mem.Allocator, rules: Rules, meeting_url: []const u8) !vo
 
     try credentials.put(&batch, "caldav_meeting_url", meeting_url);
     try batch.exec(zx.db);
+}
+
+/// Saves the booking rules and default meeting link, and drops busy time cached for the old window.
+pub fn update(arena: std.mem.Allocator, rules: Rules, raw_meeting_url: []const u8) !void {
+    const url = std.mem.trim(u8, raw_meeting_url, " \t\r\n");
+    if (url.len > 0 and !isHttpUrl(url)) return error.InvalidUrl;
+    try save(arena, rules, url);
+    calendars.invalidateBusy();
 }
 
 fn put(batch: *zx.Db.Batch, key: []const u8, val: []const u8) !void {

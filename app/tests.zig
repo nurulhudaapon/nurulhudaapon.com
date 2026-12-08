@@ -11,5 +11,6 @@ test {
     _ = @import("site.zig");
     _ = @import("lib/editor/root.zig");
     _ = @import("blog/placeholder.zig");
+    _ = @import("mcp/tool.zig");
     _ = @import("routes/auth/[..]/route.zig");
 }

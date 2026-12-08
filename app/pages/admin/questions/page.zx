@@ -99,9 +99,10 @@ fn handle(ctx: zx.PageContext) ![]const u8 {
         try db.softDelete(id);
         return "ok=deleted";
     }
-    const answer = std.mem.trim(u8, fd.get("answer") orelse "", " \t\r\n");
-    if (answer.len == 0) return "err=empty";
-    try db.setAnswer(id, answer);
+    db.setAnswer(id, fd.get("answer") orelse "") catch |err| switch (err) {
+        error.EmptyAnswer => return "err=empty",
+        else => return err,
+    };
     return "ok=answered";
 }
 

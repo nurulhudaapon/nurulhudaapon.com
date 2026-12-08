@@ -11,9 +11,10 @@ const Peek = struct {
     visible: bool = false,
 };
 
-pub fn NetWorthGlance(ctx: *zx.ComponentCtx(Props)) zx.Component {
+pub fn NetWorthGlance(ctx: *zx.ComponentContext(Props)) zx.Component {
     const peek = ctx.state(Peek, .{});
     autohide.target = peek;
+    autohide.io = ctx.io;
     const load = ctx.action(loadNetWorth, .{ .on_settle = autohide.schedule });
     const alloc = ctx.allocator;
     const state = peek.get();
@@ -95,10 +96,11 @@ fn hide(e: *zx.client.Event.Stateful) void {
 // Each reveal restarts the timer that hides the amount.
 const autohide = struct {
     var target: ?*zx.State(Peek) = null;
+    var io: ?std.Io = null;
     const timer = Timer(4000, run);
 
     fn schedule(outcome: zx.ActionHandle.Outcome) void {
-        if (outcome == .ok) timer.start();
+        if (outcome == .ok) timer.start(io orelse return);
     }
 
     fn run() void {
@@ -110,6 +112,7 @@ const autohide = struct {
     }
 };
 
+const std = @import("std");
 const zx = @import("zx");
 const ui = @import("../ui.zx");
 const Timer = @import("../timer.zig").Timer;

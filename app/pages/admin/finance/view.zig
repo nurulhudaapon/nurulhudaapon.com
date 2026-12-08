@@ -2,13 +2,6 @@ const std = @import("std");
 const zx = @import("zx");
 const finance = @import("../../../finance.zig");
 
-pub fn changed() void {
-    finance.history.record() catch |err| zx.log.warn("admin: record finance history failed: {any}", .{err});
-    // Drops the `@caching="15s:finance_*"` components and the edge page cache, keyed by pathname.
-    _ = zx.cache.scoped(.cmp).deletePrefix("cmp:finance") catch 0;
-    zx.kv.scoped(.@"page-cache").delete("/admin/finance") catch {};
-}
-
 pub fn accountHref(arena: std.mem.Allocator, id: i64) []const u8 {
     return arena.print("/admin/finance/accounts/{d}", .{id}) catch "/admin/finance/accounts";
 }

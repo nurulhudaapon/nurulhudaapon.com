@@ -39,9 +39,12 @@ fn isCash(a: finance.accounts.Account) bool {
     return std.mem.eql(u8, a.account_type, "cash") or std.ascii.eqlIgnoreCase(a.asset_class, "Cash");
 }
 
-pub fn CashBalances(ctx: *zx.ComponentCtx(struct { rows: []const Row })) zx.Component {
+pub fn CashBalances(ctx: *zx.ComponentContext(struct { rows: []const Row })) zx.Component {
     const card = ctx.state(State, .{ .rows = ctx.props.rows });
-    if (comptime zx.platform.role == .client) reload.target = card;
+    if (comptime zx.platform.role == .client) {
+        reload.target = card;
+        reload.io = ctx.io;
+    }
     const save = ctx.action(saveBalances, .{ .on_settle = reload.schedule });
     const alloc = ctx.allocator;
     const state = card.get();
@@ -153,7 +156,7 @@ pub fn saveBalances(a: *zx.server.Action.Stateful) void {
         out.needs_update = false;
         saved += 1;
     }
-    if (saved > 0) shared.changed();
+    if (saved > 0) finance.changed();
 
     card.set(.{
         .rows = next_rows,
@@ -166,12 +169,13 @@ pub fn saveBalances(a: *zx.server.Action.Stateful) void {
 // clean save reloads the page to pick them up.
 const reload = struct {
     var target: ?*zx.State(State) = null;
+    var io: ?std.Io = null;
 
     const timer = Timer(500, run);
     const to = "/admin/finance/accounts?ok=cash_saved";
 
     fn schedule(outcome: zx.ActionHandle.Outcome) void {
-        if (outcome == .ok) timer.start();
+        if (outcome == .ok) timer.start(io orelse return);
     }
 
     fn run() void {
@@ -190,4 +194,3 @@ const std = @import("std");
 const zx = @import("zx");
 const Timer = @import("../../timer.zig").Timer;
 const finance = @import("../../../../finance.zig");
-const shared = @import("../view.zig");

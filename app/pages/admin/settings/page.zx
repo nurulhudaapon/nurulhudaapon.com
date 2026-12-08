@@ -196,48 +196,36 @@ fn passkeyRows(arena: std.mem.Allocator, keys: []const Auth.Passkey) ![]const Pa
 
 fn save(ctx: zx.PageContext) ![]const u8 {
     const fd = ctx.request.formData();
-    var batch: zx.Db.Batch = .init(ctx.arena);
-    var cleared = false;
-
-    if (try saveSecret(&batch, fd, "ibkr_flex_token", "clear_ibkr_token")) cleared = true;
-    try credentials.put(&batch, "ibkr_flex_query_id", field(fd, "ibkr_flex_query_id"));
-
-    try credentials.putUnlessEmpty(&batch, "caldav_username", fd.get("caldav_username") orelse "");
-    if (try saveSecret(&batch, fd, "caldav_password", "clear_caldav_password")) cleared = true;
-    try credentials.putUnlessEmpty(&batch, "caldav_calendar_url", fd.get("caldav_calendar_url") orelse "");
-    try credentials.putUnlessEmpty(&batch, "caldav_organizer_email", fd.get("caldav_organizer_email") orelse "");
-
-    const meeting = field(fd, "caldav_meeting_url");
-    if (meeting.len > 0 and !settings.isHttpUrl(meeting)) return error.InvalidUrl;
-    try credentials.put(&batch, "caldav_meeting_url", meeting);
-
-    if (try saveSecret(&batch, fd, "github_token", "clear_github_token")) cleared = true;
-    if (try saveSecret(&batch, fd, "mcp_token", "clear_mcp_token")) cleared = true;
-
     const ttl = field(fd, "mcp_token_ttl_days");
-    if (ttl.len > 0) {
-        const days = std.fmt.parseInt(u32, ttl, 10) catch return error.InvalidTtl;
-        if (days < 1 or days > credentials.mcp_token_ttl_days_max) return error.InvalidTtl;
-        try credentials.put(&batch, "mcp_token_ttl_days", try ctx.arena.print("{d}", .{days}));
-    }
-
-    try batch.exec(zx.db);
-    credentials.apply(ctx.arena);
+    const cleared = try credentials.update(ctx.arena, .{
+        .ibkr_flex_token = secret(fd, "ibkr_flex_token", "clear_ibkr_token"),
+        .ibkr_flex_query_id = field(fd, "ibkr_flex_query_id"),
+        .caldav_username = filled(fd, "caldav_username"),
+        .caldav_password = secret(fd, "caldav_password", "clear_caldav_password"),
+        .caldav_calendar_url = filled(fd, "caldav_calendar_url"),
+        .caldav_organizer_email = filled(fd, "caldav_organizer_email"),
+        .caldav_meeting_url = field(fd, "caldav_meeting_url"),
+        .github_token = secret(fd, "github_token", "clear_github_token"),
+        .mcp_token = secret(fd, "mcp_token", "clear_mcp_token"),
+        .mcp_token_ttl_days = if (ttl.len > 0) std.fmt.parseInt(u32, ttl, 10) catch return error.InvalidTtl else null,
+    });
     return if (cleared) "ok=cleared" else "ok=saved";
 }
 
-// A blank secret keeps the saved one. Returns whether it was cleared.
-fn saveSecret(batch: *zx.Db.Batch, fd: anytype, key: []const u8, clear: []const u8) !bool {
-    if (fd.get(clear) != null) {
-        try credentials.remove(batch, key);
-        return true;
-    }
-    try credentials.putUnlessEmpty(batch, key, fd.get(key) orelse "");
-    return false;
+// A blank secret keeps the saved one.
+fn secret(fd: anytype, key: []const u8, clear: []const u8) credentials.Secret {
+    if (fd.get(clear) != null) return .clear;
+    return .{ .set = fd.get(key) orelse "" };
 }
 
 fn field(fd: anytype, name: []const u8) []const u8 {
     return std.mem.trim(u8, fd.get(name) orelse "", " \t\r\n");
+}
+
+// Blank keeps the saved value.
+fn filled(fd: anytype, name: []const u8) ?[]const u8 {
+    const v = field(fd, name);
+    return if (v.len > 0) v else null;
 }
 
 pub const options: zx.PageOptions = .{
@@ -249,7 +237,6 @@ const std = @import("std");
 const zx = @import("zx");
 const ui = @import("../ui.zx");
 const credentials = @import("../../../db/credentials.zig");
-const settings = @import("../../../schedule.zig").settings;
 const format = @import("../format.zig");
 const adapter = @import("../../../auth/adapter.zig");
 const Auth = zx.Auth;

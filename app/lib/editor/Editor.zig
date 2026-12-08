@@ -15,6 +15,7 @@ const Allocator = std.mem.Allocator;
 const Writer = std.Io.Writer;
 
 gpa: Allocator,
+io: std.Io,
 /// Ours, inside the caller's host element, so re-rendering the host keeps it.
 frame: web.HTMLElement,
 /// The contenteditable surface.
@@ -149,7 +150,7 @@ const shortcuts = [_]struct { []const u8, Command }{
     .{ "1. ", .ordered }, .{ "> ", .quote }, .{ "```", .code }, .{ "---", .divider },
 };
 
-pub fn mount(gpa: Allocator, host: web.Element, markdown_src: []const u8, opts: Options) !*Editor {
+pub fn mount(gpa: Allocator, io: std.Io, host: web.Element, markdown_src: []const u8, opts: Options) !*Editor {
     const doc = web.document();
     defer doc.deinit();
     const frame = doc.createElement("div", null).as(web.HTMLElement);
@@ -173,7 +174,7 @@ pub fn mount(gpa: Allocator, host: web.Element, markdown_src: []const u8, opts: 
 
     const e = try gpa.create(Editor);
     errdefer gpa.destroy(e);
-    e.* = .{ .gpa = gpa, .frame = frame, .root = root, .lang = lang, .bar = bar, .opts = opts, .menu = .init() };
+    e.* = .{ .gpa = gpa, .io = io, .frame = frame, .root = root, .lang = lang, .bar = bar, .opts = opts, .menu = .init() };
     try e.fillLanguages();
     try e.setMarkdown(markdown_src);
     _ = doc.execCommand("defaultParagraphSeparator", false, "p");
@@ -971,7 +972,7 @@ fn onEdited(ctx: ?*anyopaque, result: ?ImageTools.Result) void {
         var arena: std.heap.ArenaAllocator = .init(e.gpa);
         defer arena.deinit();
         const a = arena.allocator();
-        const name = job.name(a) catch "image";
+        const name = job.name(a, e.io) catch "image";
         job.figure.classList().add(.{"ed-uploading"});
         job.figure.setTextContent("Uploading…");
         e.place(job.figure, encodeBitmap(a, bitmap, name, e.opts.image.withQuality(r.quality)));
@@ -995,14 +996,14 @@ const Pending = struct {
     }
 
     /// An edited image gets a new name, so caches holding the old one don't show it.
-    fn name(p: Pending, a: Allocator) ![]const u8 {
+    fn name(p: Pending, a: Allocator, io: std.Io) ![]const u8 {
         switch (p.source) {
             .file => |f| return f.name(a),
             .image => {
                 const src = (try p.figure.getAttribute(a, "data-src")) orelse "image";
                 const base = std.fs.path.basename(src);
                 const stem = base[0 .. std.mem.lastIndexOfScalar(u8, base, '.') orelse base.len];
-                const now = std.Io.Timestamp.now(zx.Io.Web.io(), .real).toMilliseconds();
+                const now = std.Io.Timestamp.now(io, .real).toMilliseconds();
                 return std.fmt.allocPrint(a, "{s}-edited-{d}.webp", .{ stem[0 .. std.mem.lastIndexOf(u8, stem, "-edited") orelse stem.len], now });
             },
         }

@@ -1,5 +1,5 @@
 // Net worth lives in the hidable `NetWorthGlance` beside these.
-pub fn Kpis(ctx: *zx.ComponentCtx(struct { loading: bool })) zx.Component {
+pub fn Kpis(ctx: *zx.ComponentContext(struct { loading: bool })) zx.Component {
     const arena = ctx.allocator;
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
     const summary: ?finance.portfolio.Summary = if (ctx.props.loading) null else finance.portfolio.summary(arena) catch null;

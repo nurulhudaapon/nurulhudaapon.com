@@ -115,7 +115,7 @@ const ItemState = struct {
     err: []const u8 = "",
 };
 
-pub fn AccountItem(ctx: *zx.ComponentCtx(ItemProps)) zx.Component {
+pub fn AccountItem(ctx: *zx.ComponentContext(ItemProps)) zx.Component {
     const p = ctx.props;
     const a = p.account;
     const stale = a.isStale();
@@ -220,7 +220,7 @@ const GroupState = struct {
     err: []const u8 = "",
 };
 
-pub fn GroupItem(ctx: *zx.ComponentCtx(finance.accounts.GroupSummary)) zx.Component {
+pub fn GroupItem(ctx: *zx.ComponentContext(finance.accounts.GroupSummary)) zx.Component {
     const group = ctx.state(GroupState, .{ .name = ctx.props.name });
     const rename = ctx.action(renameGroup, .{});
     const remove = ctx.action(ungroup, .{});
@@ -281,14 +281,14 @@ fn commit(next: anytype, result: anyerror!void) bool {
         };
         return false;
     };
-    shared.changed();
+    finance.changed();
     next.err = "";
     return true;
 }
 
 // Closes open row menus on any click outside them. Zig can't hand the DOM a
 // listener, so this installs a small one once per page load.
-pub fn RowMenuCloser(ctx: *zx.ComponentCtx(struct {})) zx.Component {
+pub fn RowMenuCloser(ctx: *zx.ComponentContext(struct {})) zx.Component {
     if (comptime zx.platform.role == .client) row_menu.install();
     return (<span @allocator={ctx.allocator} hidden aria-hidden="true"></span>);
 }

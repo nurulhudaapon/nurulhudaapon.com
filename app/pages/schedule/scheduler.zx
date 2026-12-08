@@ -12,7 +12,7 @@ const BookInput = struct {
     website: []const u8,
 };
 
-pub fn Scheduler(ctx: *zx.ComponentCtx(Props)) zx.Component {
+pub fn Scheduler(ctx: *zx.ComponentContext(Props)) zx.Component {
     const day_idx = ctx.state(usize, firstOpenDay(ctx.props.days));
     const slot = ctx.state(i64, 0);
     const result = ctx.state(Result, .{});
@@ -116,7 +116,7 @@ pub fn Scheduler(ctx: *zx.ComponentCtx(Props)) zx.Component {
     );
 }
 
-pub fn MeetingTime(ctx: *zx.ComponentCtx(struct { start: i64, end: i64 })) zx.Component {
+pub fn MeetingTime(ctx: *zx.ComponentContext(struct { start: i64, end: i64 })) zx.Component {
     const alloc = ctx.allocator;
     const start = ctx.props.start;
     return (

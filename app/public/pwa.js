@@ -1,5 +1,5 @@
 // Service worker for the admin offline shell, plus light intent warming of /admin links.
-// Public pages rely on Speculation Rules (see layout navigation = .document) instead of
+// Public pages rely on Speculation Rules (see layout navigation = .speculative) instead of
 // hard-caching HTML here.
 (() => {
     if (!("serviceWorker" in navigator)) return;

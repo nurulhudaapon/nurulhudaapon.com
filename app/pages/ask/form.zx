@@ -28,7 +28,7 @@ const AskInput = struct {
     website: []const u8,
 };
 
-pub fn AskForm(ctx: *zx.ComponentCtx(Props)) zx.Component {
+pub fn AskForm(ctx: *zx.ComponentContext(Props)) zx.Component {
     const form = ctx.state(FormState, .{ .n = ctx.props.proof });
     const submit_action = ctx.action(submit, .{});
     const pending = submit_action.pending;

@@ -31,7 +31,7 @@ pub fn build(b: *std.Build) !void {
                 .bucket = .enabled,
             },
             .server = .{
-                .backend = .std,
+                .transport = if (target.result.os.tag == .wasi) .auto else .std,
             },
             .client = .{
                 .bindings = .{

@@ -21,7 +21,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
-pub fn WeekView(ctx: *zx.ComponentCtx(struct { initial: WeekState })) zx.Component {
+pub fn WeekView(ctx: *zx.ComponentContext(struct { initial: WeekState })) zx.Component {
     const cal = ctx.state(WeekState, ctx.props.initial);
     const alloc = ctx.allocator;
     const state = cal.get();
@@ -313,7 +313,7 @@ const background = struct {
 
     fn wait(state: WeekState) void {
         if (!setUrl(state, "&since={d}", .{state.since})) return;
-        timer.start();
+        timer.start(io);
     }
 
     fn setUrl(state: WeekState, comptime extra: []const u8, args: anytype) bool {

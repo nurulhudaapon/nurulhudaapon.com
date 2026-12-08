@@ -20,7 +20,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
             <PostList
                 @client
                 rows={rows}
-                drafts={try siteDrafts(ctx.arena, sources)}
+                drafts={try publishing.newDrafts(ctx.arena, sources)}
                 pending={pending}
                 warning={if (missing.len > 0) try ctx.fmt("Set {s} in .env to sync.", .{try std.mem.join(ctx.arena, " and ", missing)}) else ""}
             />
@@ -43,7 +43,7 @@ const Sync = struct {
     notice: ?ui.Flash = null,
 };
 
-pub fn PostList(ctx: *zx.ComponentCtx(struct {
+pub fn PostList(ctx: *zx.ComponentContext(struct {
     rows: []const Row,
     drafts: []const []const u8,
     pending: []const []const u8,
@@ -166,17 +166,10 @@ pub fn sync(a: *zx.server.Action.Stateful) void {
 }
 
 fn commit(a: *zx.server.Action, next: *Sync) !ui.Flash {
-    const arena = a.arena;
-    const message = std.mem.trim(u8, a.request.multiFormData().getValue("message") orelse "", " \t\r\n");
-    if (message.len == 0) return error.MissingMessage;
-    if ((try git.missingSecrets(arena)).len > 0) return error.MissingSecrets;
-
-    const changes = try store.changes(arena);
+    const synced = try publishing.sync(a.arena, a.io, a.request.multiFormData().getValue("message") orelse "");
     next.pending = &.{};
-    if (changes.posts.len == 0) return .{ .kind = .ok, .text = "Everything is in sync." };
-    try git.blogs.commit(arena, a.io, try changes.files(arena), message);
-    store.synced(arena, changes);
-    return .{ .kind = .ok, .text = try arena.print("Committed {d} post(s) and {d} image(s) to git.", .{ changes.posts.len, changes.images.len }) };
+    if (synced.posts == 0) return .{ .kind = .ok, .text = "Everything is in sync." };
+    return .{ .kind = .ok, .text = try a.arena.print("Committed {d} post(s) and {d} image(s) to git.", .{ synced.posts, synced.images }) };
 }
 
 // Browser-only: the dialog and the state the action settles into.
@@ -210,17 +203,6 @@ fn settled(outcome: zx.ActionHandle.Outcome) void {
     d.close(null);
 }
 
-// Drafts of new posts, saved here before their first publish.
-fn siteDrafts(arena: zx.Allocator, sources: []const posts.Source) ![]const []const u8 {
-    var out: std.ArrayList([]const u8) = .empty;
-    for (try zx.kv.scoped(.admin_drafts).list(arena, "")) |slug| {
-        for (sources) |s| {
-            if (std.mem.eql(u8, s.slug, slug)) break;
-        } else try out.append(arena, slug);
-    }
-    return out.items;
-}
-
 pub const options: zx.PageOptions = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
@@ -234,3 +216,4 @@ const blog = @import("../../../blog.zig");
 const posts = blog.posts;
 const store = blog.store;
 const git = blog.git;
+const publishing = blog.publishing;

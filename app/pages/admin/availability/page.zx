@@ -121,11 +121,7 @@ fn save(ctx: zx.PageContext) ![]const u8 {
         if (fd.get(dayField(ctx.arena, d)) != null) rules.open_days.insert(d);
     }
 
-    const url = std.mem.trim(u8, fd.get("meeting_url") orelse "", " \t\r\n");
-    if (url.len > 0 and !settings.isHttpUrl(url)) return error.InvalidUrl;
-
-    try settings.save(ctx.arena, rules, url);
-    calendars.invalidateBusy(); // cached for the old booking window
+    try settings.update(ctx.arena, rules, fd.get("meeting_url") orelse "");
     return "ok=saved";
 }
 
@@ -156,4 +152,3 @@ const zx = @import("zx");
 const ui = @import("../ui.zx");
 const slots = @import("../../../schedule.zig").slots;
 const settings = @import("../../../schedule.zig").settings;
-const calendars = @import("../../../schedule.zig").calendars;

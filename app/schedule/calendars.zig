@@ -139,6 +139,20 @@ fn feedName(ics: []const u8) ?[]const u8 {
     return if (name.len > 0 and name.len <= 100) name else null;
 }
 
+/// What to tell the owner when a calendar change fails; null for unexpected errors.
+pub fn message(err: anyerror) ?[]const u8 {
+    return switch (err) {
+        error.InvalidPrefs => "Refresh after must be between 1 and 1440 minutes.",
+        error.NotConfigured => "Add your iCloud (CalDAV) credentials in Settings first.",
+        error.InvalidUrl => "Calendar links must start with https://, http:// or webcal://.",
+        error.InvalidFeed => "That link didn't return an iCal calendar. Check it opens as a .ics file.",
+        error.Duplicate => "That calendar is already added.",
+        error.OwnFeed => "That's one of this site's own subscription links; adding it would make the feed include itself.",
+        error.InvalidName, error.InvalidColor => "Name is required (up to 100 characters) and the color must be a hex value.",
+        else => null,
+    };
+}
+
 pub const Update = struct { name: []const u8, color: []const u8, visible: bool, blocks_booking: bool, in_feed: bool };
 
 pub fn update(id: i64, u: Update) !void {
@@ -410,6 +424,14 @@ pub const Link = struct {
             \\INSERT INTO calendar_feeds (label, token_hash, detail) VALUES (?1, ?2, ?3)
         , .{ label, hashToken(&hash, token), @tagName(detail) });
         return token;
+    }
+
+    pub const Url = struct { https: []const u8, webcal: []const u8 };
+
+    pub fn url(arena: std.mem.Allocator, site_origin: []const u8, token: []const u8) !Url {
+        const https = try arena.print("{s}/calendar/{s}.ics", .{ site_origin, token });
+        const scheme = std.mem.indexOf(u8, https, "://") orelse 0;
+        return .{ .https = https, .webcal = try arena.print("webcal{s}", .{https[scheme..]}) };
     }
 
     pub fn revoke(id: i64) !void {

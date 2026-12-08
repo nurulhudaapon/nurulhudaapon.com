@@ -17,13 +17,16 @@ const State = struct {
 
 const Props = struct { page: ui.FinancePage, needs_ibkr: bool = false, flash: ?ui.Flash };
 
-pub fn Toolbar(ctx: *zx.ComponentCtx(Props)) zx.Component {
+pub fn Toolbar(ctx: *zx.ComponentContext(Props)) zx.Component {
     const accounts = ctx.props.page == .accounts;
     const toolbar = ctx.state(State, .{
         .flash = ctx.props.flash,
         .base = if (accounts) "/admin/finance/accounts" else "/admin/finance",
     });
-    if (comptime zx.platform.role == .client) reload.target = toolbar;
+    if (comptime zx.platform.role == .client) {
+        reload.target = toolbar;
+        reload.io = ctx.io;
+    }
     const sync = ctx.action(syncIbkr, .{ .on_settle = reload.schedule });
     const alloc = ctx.allocator;
     const state = toolbar.get();
@@ -74,8 +77,7 @@ pub fn syncIbkr(a: *zx.server.Action.Stateful) void {
     const base = toolbar.get().base;
     const arena = a.inner.arena;
 
-    finance.fx.refresh(arena, a.inner.io);
-    const result = finance.ibkr.sync(arena, a.inner.io) catch |err| {
+    const result = finance.sync(arena, a.inner.io) catch |err| {
         const msg: []const u8 = switch (err) {
             error.NotConfigured => messages.not_configured,
             error.SendFailed, error.StatementFailed => messages.ibkr,
@@ -88,7 +90,6 @@ pub fn syncIbkr(a: *zx.server.Action.Stateful) void {
         };
         return toolbar.set(.{ .flash = .{ .text = msg, .kind = .err }, .base = base });
     };
-    shared.changed();
 
     if (!result.saw_cash_report and !result.saw_equity_summary) return toolbar.set(.{
         .flash = .{ .text = messages.synced_no_cash, .kind = .ok },
@@ -100,11 +101,12 @@ pub fn syncIbkr(a: *zx.server.Action.Stateful) void {
 
 const reload = struct {
     var target: ?*zx.State(State) = null;
+    var io: ?std.Io = null;
 
     const timer = Timer(700, run);
 
     fn schedule(outcome: zx.ActionHandle.Outcome) void {
-        if (outcome == .ok) timer.start();
+        if (outcome == .ok) timer.start(io orelse return);
     }
 
     fn run() void {
@@ -118,9 +120,9 @@ const reload = struct {
     }
 };
 
+const std = @import("std");
 const zx = @import("zx");
 const Timer = @import("../timer.zig").Timer;
 const ui = @import("../ui.zx");
 const finance = @import("../../../finance.zig");
-const shared = @import("view.zig");
 const Header = @import("header.zx").Header;

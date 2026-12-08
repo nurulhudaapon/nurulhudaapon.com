@@ -105,7 +105,7 @@ const GroupState = struct {
     lines: []const Line = &.{},
 };
 
-pub fn AccountGroup(ctx: *zx.ComponentCtx(struct { name: []const u8, total: []const u8, sub: []const u8 })) zx.Component {
+pub fn AccountGroup(ctx: *zx.ComponentContext(struct { name: []const u8, total: []const u8, sub: []const u8 })) zx.Component {
     const group = ctx.state(GroupState, .{ .name = ctx.props.name });
     const alloc = ctx.allocator;
     const state = group.get();

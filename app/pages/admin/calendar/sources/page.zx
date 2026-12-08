@@ -28,18 +28,9 @@ fn failure(err: anyerror) ui.Flash {
 }
 
 fn errorText(err: anyerror) []const u8 {
-    return switch (err) {
-        error.InvalidPrefs => "Refresh after must be between 1 and 1440 minutes.",
-        error.NotConfigured => "Add your iCloud (CalDAV) credentials in Settings first.",
-        error.InvalidUrl => "Calendar links must start with https://, http:// or webcal://.",
-        error.InvalidFeed => "That link didn't return an iCal calendar. Check it opens as a .ics file.",
-        error.Duplicate => "That calendar is already added.",
-        error.OwnFeed => "That's one of this site's own subscription links; adding it would make the feed include itself.",
-        error.InvalidName, error.InvalidColor => "Name is required (up to 100 characters) and the color must be a hex value.",
-        else => blk: {
-            zx.log.err("admin: calendar action failed: {any}", .{err});
-            break :blk "Something went wrong. Check the server logs.";
-        },
+    return calendars.message(err) orelse {
+        zx.log.err("admin: calendar action failed: {any}", .{err});
+        return "Something went wrong. Check the server logs.";
     };
 }
 
@@ -48,7 +39,7 @@ const PrefsState = struct {
     flash: ?ui.Flash = null,
 };
 
-pub fn PrefsCard(ctx: *zx.ComponentCtx(struct { prefs: calendars.Prefs })) zx.Component {
+pub fn PrefsCard(ctx: *zx.ComponentContext(struct { prefs: calendars.Prefs })) zx.Component {
     const card = ctx.state(PrefsState, .{ .prefs = ctx.props.prefs });
     const save_action = ctx.action(savePrefs, .{});
     const alloc = ctx.allocator;
@@ -120,7 +111,7 @@ const SourcesState = struct {
     saved_id: i64 = 0,
 };
 
-pub fn SourcesCard(ctx: *zx.ComponentCtx(struct { rows: []const Row, icloud_ready: bool })) zx.Component {
+pub fn SourcesCard(ctx: *zx.ComponentContext(struct { rows: []const Row, icloud_ready: bool })) zx.Component {
     const card = ctx.state(SourcesState, .{ .rows = ctx.props.rows });
     const sync_action = ctx.action(syncCalendars, .{});
     const add_action = ctx.action(addCalendar, .{});
@@ -338,7 +329,7 @@ const LinksState = struct {
     form_key: u32 = 0,
 };
 
-pub fn LinksCard(ctx: *zx.ComponentCtx(struct { links: []const LinkRow })) zx.Component {
+pub fn LinksCard(ctx: *zx.ComponentContext(struct { links: []const LinkRow })) zx.Component {
     const card = ctx.state(LinksState, .{ .links = ctx.props.links });
     const create_action = ctx.action(createLink, .{});
     const alloc = ctx.allocator;
@@ -434,13 +425,8 @@ pub fn createLink(a: *zx.server.Action.Stateful) void {
             failure(err);
         return card.set(next);
     };
-    const url = arena.print("{s}/calendar/{s}.ics", .{ site.origin(a.inner.request), token }) catch return;
-    const scheme = std.mem.indexOf(u8, url, "://") orelse 0;
-    next.created = .{
-        .url = url,
-        .webcal = arena.print("webcal{s}", .{url[scheme..]}) catch url,
-        .detail = detail.label(),
-    };
+    const url = calendars.Link.url(arena, site.origin(a.inner.request), token) catch return;
+    next.created = .{ .url = url.https, .webcal = url.webcal, .detail = detail.label() };
     next.links = reloadLinks(arena, timestamp(a.inner.io), next.links);
     next.flash = null;
     next.form_key +%= 1;
