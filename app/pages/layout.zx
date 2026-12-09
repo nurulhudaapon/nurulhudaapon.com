@@ -175,8 +175,7 @@ const data: SiteData = @import("data.zon");
 
 pub const options: zx.LayoutOptions = .{
     .rendering = .prerendered,
-    // Full document loads, prefetched with Speculation Rules.
-    .navigation = .{ .speculative = .{} },
+    .navigation = .segment,
 };
 
 const DevDocument = @import("dev/document.zx").Document;
