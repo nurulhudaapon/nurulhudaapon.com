@@ -25,7 +25,7 @@ pub fn image(arena: std.mem.Allocator, io: std.Io, rel: []const u8, avif: bool) 
     };
     const mime = mimeOf(rel);
     zx.bucket.put(key, bytes, .{ .content_type = mime, .cache_control = immutable }) catch |err|
-        zx.log.warn("blog.store: backfill {s} failed: {any}", .{ key, err });
+        std.log.warn("blog.store: backfill {s} failed: {any}", .{ key, err });
     return .{ .bytes = bytes, .mime = mime };
 }
 
@@ -95,7 +95,7 @@ pub fn unstage(arena: std.mem.Allocator, files: []const Staged) void {
         var meta: std.ArrayList(zx.Bucket.Header) = .empty;
         for (f.metadata) |h| if (!std.mem.eql(u8, h.name, staged.name)) meta.append(arena, h) catch {};
         zx.bucket.put(f.file.path, f.file.content, .{ .content_type = mimeOf(f.file.path), .cache_control = immutable, .metadata = meta.items }) catch |err|
-            zx.log.warn("blog.store: unstaging {s} failed: {any}", .{ f.file.path, err });
+            std.log.warn("blog.store: unstaging {s} failed: {any}", .{ f.file.path, err });
     }
 }
 
@@ -152,7 +152,7 @@ pub fn synced(arena: std.mem.Allocator, c: Changes) void {
     unstage(arena, c.images);
     for (c.posts) |p| {
         const key = arena.print(pending_prefix ++ "{s}", .{p.path}) catch continue;
-        zx.bucket.delete(key) catch |err| zx.log.warn("blog.store: clearing {s} failed: {any}", .{ key, err });
+        zx.bucket.delete(key) catch |err| std.log.warn("blog.store: clearing {s} failed: {any}", .{ key, err });
     }
 }
 
@@ -176,7 +176,7 @@ pub fn annotate(arena: std.mem.Allocator, html_src: []const u8) ![]const u8 {
     for (try placeholder.imageSrcs(arena, html_src)) |src| {
         if (!std.mem.startsWith(u8, src, "/blog/images/") or infos.contains(src)) continue;
         const info = imageInfo(arena, src["/blog/".len..]) catch |err| {
-            zx.log.warn("blog.store: reading {s} failed: {any}", .{ src, err });
+            std.log.warn("blog.store: reading {s} failed: {any}", .{ src, err });
             continue;
         } orelse continue;
         try infos.put(arena, src, info);

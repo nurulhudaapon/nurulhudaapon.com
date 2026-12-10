@@ -31,7 +31,7 @@ fn visitorId(ctx: zx.PageContext) []const u8 {
     if (form.visitorCookie(ctx.request)) |id| return id;
     const seed: u64 = @intCast(@divTrunc(std.Io.Timestamp.now(ctx.io, .awake).nanoseconds, 1000));
     var prng = std.Random.DefaultPrng.init(seed);
-    const id = ctx.fmt("{x}", .{prng.random().int(u64)}) catch "anon";
+    const id = ctx.arena.print("{x}", .{prng.random().int(u64)}) catch "anon";
     ctx.response.cookies.set(form.visitor_cookie, id, .{
         .path = "/",
         .max_age = .fromSeconds(60 * 60 * 24 * 365),

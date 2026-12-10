@@ -27,10 +27,10 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     const status: Status = .of(record, now);
     const minutes = @divTrunc(record.ends_at - record.starts_at, std.time.s_per_min);
     const has_call = record.meet_url != null or settings.meetingUrl(ctx.arena) != null;
-    const join_url = try ctx.fmt("/meet?id={s}", .{record.id});
+    const join_url = try ctx.arena.print("/meet?id={s}", .{record.id});
     const date = try slots.formatDate(ctx.arena, record.starts_at, slots.config.utc_offset_s);
     ctx.data.set("title", title);
-    ctx.data.set("description", try ctx.fmt("{s} · {d} minute meeting", .{ date, minutes }));
+    ctx.data.set("description", try ctx.arena.print("{s} · {d} minute meeting", .{ date, minutes }));
 
     return (
         <main @allocator={ctx.arena} class="page-inner page-schedule">

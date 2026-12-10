@@ -65,7 +65,7 @@ pub fn book(arena: std.mem.Allocator, io: std.Io, start: i64, req: Request) Outc
     }
     const client: caldav.Client = .{ .arena = arena, .io = io, .creds = creds };
     createEvent(client, b, now, req.origin) catch |err| {
-        zx.log.err("schedule: booking failed: {any}", .{err});
+        std.log.err("schedule: booking failed: {any}", .{err});
         _ = zx.db.run("DELETE FROM bookings WHERE id = ?1", .{b.id}) catch {};
         return .failed;
     };
@@ -84,7 +84,7 @@ fn overLimit(arena: std.mem.Allocator, b: Booking, now: i64) bool {
         \\  (SELECT COUNT(*) FROM bookings WHERE ?2 <> '' AND ip_hash = ?2
         \\    AND CAST(created_at AS INTEGER) > ?3 - 86400) AS today
     , .{ b.email, b.ip_hash, now, b.slot.start }) catch |err| {
-        zx.log.err("schedule: failed to check booking limits: {any}", .{err});
+        std.log.err("schedule: failed to check booking limits: {any}", .{err});
         return false;
     };
     const r = row orelse return false;
@@ -106,7 +106,7 @@ fn claim(arena: std.mem.Allocator, b: Booking) Claim {
         \\  meet_url = NULL
         \\WHERE CAST(bookings.created_at AS INTEGER) < unixepoch() - 120
     , .{ b.id, b.slot.start, b.slot.end, b.name, b.email, b.notes, b.ip_hash }) catch |err| {
-        zx.log.err("schedule: failed to claim slot: {any}", .{err});
+        std.log.err("schedule: failed to claim slot: {any}", .{err});
         return .failed;
     };
     if (result.changes > 0) return .claimed;
@@ -163,16 +163,16 @@ fn calendarTitle(arena: std.mem.Allocator, name: []const u8) ![]const u8 {
 
 fn logInviteStatus(client: caldav.Client, id: []const u8) void {
     const stored = client.get(id) catch |err| {
-        zx.log.warn("schedule: couldn't read back booking: {any}", .{err});
+        std.log.warn("schedule: couldn't read back booking: {any}", .{err});
         return;
     };
     const marker = "SCHEDULE-STATUS=";
     const at = std.mem.indexOf(u8, stored, marker) orelse {
-        zx.log.warn("schedule: no SCHEDULE-STATUS, iCloud may not have sent an invitation", .{});
+        std.log.warn("schedule: no SCHEDULE-STATUS, iCloud may not have sent an invitation", .{});
         return;
     };
     const status = stored[at + marker.len ..];
-    zx.log.info("schedule: invitation SCHEDULE-STATUS={s}", .{status[0 .. std.mem.indexOfAny(u8, status, ";:\r\n") orelse status.len]});
+    std.log.info("schedule: invitation SCHEDULE-STATUS={s}", .{status[0 .. std.mem.indexOfAny(u8, status, ";:\r\n") orelse status.len]});
 }
 
 fn isPlausibleEmail(email: []const u8) bool {
@@ -234,7 +234,7 @@ pub fn syncUpcoming(arena: std.mem.Allocator, io: std.Io) void {
         \\SELECT id FROM bookings WHERE cancelled_at IS NULL AND ends_at >= ?1 - 86400
         \\ORDER BY starts_at LIMIT 100
     , .{std.Io.Timestamp.now(io, .real).toSeconds()}) catch |err| {
-        zx.log.err("schedule: failed to list bookings to sync: {any}", .{err});
+        std.log.err("schedule: failed to list bookings to sync: {any}", .{err});
         return;
     };
     if (rows.len == 0) return;
@@ -247,7 +247,7 @@ fn syncThrottled(arena: std.mem.Allocator, io: std.Io, ids: []const []const u8, 
     const kv = zx.kv.scoped(.schedule);
     if (kv.get(arena, key) catch null) |_| return;
     sync(arena, io, ids) catch |err| {
-        zx.log.warn("schedule: failed to sync bookings from calendar: {any}", .{err});
+        std.log.warn("schedule: failed to sync bookings from calendar: {any}", .{err});
         return;
     };
     kv.put(key, "1", .{ .ttl = .fromSeconds(60) }) catch {};
@@ -270,7 +270,7 @@ fn sync(arena: std.mem.Allocator, io: std.Io, ids: []const []const u8) !void {
             \\UPDATE bookings SET starts_at = ?2, ends_at = ?3
             \\WHERE id = ?1 AND cancelled_at IS NULL AND (starts_at <> ?2 OR ends_at <> ?3)
         , .{ id, stored.span.start, stored.span.end }) catch |err| {
-            zx.log.warn("schedule: couldn't move booking {s} to {d}: {any}", .{ id, stored.span.start, err });
+            std.log.warn("schedule: couldn't move booking {s} to {d}: {any}", .{ id, stored.span.start, err });
         };
     }
 }
@@ -300,7 +300,7 @@ pub fn cancel(arena: std.mem.Allocator, io: std.Io, id: []const u8) !void {
     const creds = (try caldav.credentials(arena)) orelse return error.NotConfigured;
     const client: caldav.Client = .{ .arena = arena, .io = io, .creds = creds };
     client.delete(id) catch |err| switch (err) {
-        error.NotFound => zx.log.warn("schedule: event {s} already gone from calendar", .{id}),
+        error.NotFound => std.log.warn("schedule: event {s} already gone from calendar", .{id}),
         else => return err,
     };
     _ = try zx.db.run(

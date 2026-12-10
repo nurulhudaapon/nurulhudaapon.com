@@ -32,7 +32,7 @@ fn openDays(ctx: zx.PageContext, rules: slots.Rules, now: i64) ?[]const slots.Da
     const arena = ctx.arena;
     const creds = (caldav.credentials(arena) catch null) orelse return null;
     const busy = calendars.busy(arena, ctx.io, creds, slots.horizon(rules, now), false) catch |err| {
-        zx.log.err("schedule: failed to load busy times: {any}", .{err});
+        std.log.err("schedule: failed to load busy times: {any}", .{err});
         return null;
     };
     if (busy.stale) _ = calendars.requestSync(arena, ctx.io, ctx.response, false);

@@ -153,7 +153,7 @@ pub const Client = struct {
         defer response.deinit(arena);
         if (response.status.class() != .success) {
             if (response.status == .not_found) return error.NotFound;
-            zx.log.warn("schedule: {s} {s} failed status={d}", .{ method, url, @backingInt(response.status) });
+            std.log.warn("schedule: {s} {s} failed status={d}", .{ method, url, @backingInt(response.status) });
             return error.CalDavError;
         }
         return arena.dupe(u8, response.body);

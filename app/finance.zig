@@ -14,7 +14,7 @@ const std = @import("std");
 
 /// After any finance write: snapshot net worth and drop cached finance views.
 pub fn changed() void {
-    history.record() catch |err| zx.log.warn("finance: record history failed: {any}", .{err});
+    history.record() catch |err| std.log.warn("finance: record history failed: {any}", .{err});
     _ = zx.cache.scoped(.cmp).deletePrefix("cmp:finance") catch 0;
     zx.kv.scoped(.@"page-cache").delete("/admin/finance") catch {};
 }

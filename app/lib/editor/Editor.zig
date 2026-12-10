@@ -941,7 +941,7 @@ fn editNext(e: *Editor) void {
         inline else => |src| ImageTools.open(e.gpa, src, tool_opts, e, onEdited),
     };
     opened catch |err| {
-        zx.log.warn("editor: image tools unavailable: {t}", .{err});
+        std.log.warn("editor: image tools unavailable: {t}", .{err});
         e.editing = false;
         const job = e.pending.orderedRemove(0);
         defer job.deinit();
@@ -1031,7 +1031,7 @@ fn editFigure(e: *Editor, figure: web.Element) void {
 /// Uploads `encoded` and shows it in `figure`, or drops `figure` on failure.
 fn place(e: *Editor, figure: web.Element, encoded: anyerror!Image) void {
     const image = encoded catch |err| {
-        zx.log.warn("editor: couldn't read image: {t}", .{err});
+        std.log.warn("editor: couldn't read image: {t}", .{err});
         return figure.remove();
     };
     const src = e.opts.upload.?(e.opts.ctx, image) orelse return figure.remove();
@@ -1119,7 +1119,7 @@ pub fn encodeBitmap(a: Allocator, bitmap: web.ImageBitmap, name: []const u8, o: 
         var p = pixels;
         p.quality = alt.quality;
         out.alternate = alt.encode(a, p) catch |err| blk: {
-            zx.log.warn("editor: {s} encoding failed: {t}", .{ alt.mime, err });
+            std.log.warn("editor: {s} encoding failed: {t}", .{ alt.mime, err });
             break :blk null;
         };
     }

@@ -6,7 +6,7 @@ pub fn POST(ctx: zx.RouteContext) !void {
         return ctx.response.text("missing id");
     };
     calendars.sync(ctx.arena, ctx.io, id) catch |err| {
-        zx.log.err("calendar: syncing calendar {d} failed: {any}", .{ id, err });
+        std.log.err("calendar: syncing calendar {d} failed: {any}", .{ id, err });
         ctx.response.setStatus(.internal_server_error);
         return ctx.response.text(@errorName(err));
     };

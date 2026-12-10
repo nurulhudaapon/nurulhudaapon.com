@@ -85,7 +85,7 @@ pub fn Page(ctx: zx.PageContext, _: void, signed_in: ?Auth.Account) !zx.Componen
 }
 
 fn handle(ctx: zx.PageContext, signed_in: ?Auth.Account) !zx.Component {
-    const fd = ctx.request.formData();
+    const fd = ctx.request.form();
     const action = fd.get("action") orelse "";
     const endpoint = store.endpoint(ctx);
     const request = endpoint.authorization(ctx.arena, fd) catch |err| return ui.redirect(ctx, switch (err) {
@@ -98,7 +98,7 @@ fn handle(ctx: zx.PageContext, signed_in: ?Auth.Account) !zx.Component {
     if (!store.enabled(ctx.arena)) return ui.redirect(ctx, "/admin/mcp?err=no_token");
 
     const owner = signed_in orelse return ui.redirect(ctx, "/admin/mcp?err=no_access");
-    const user = try ctx.fmt("{s}:{s}", .{ owner.provider, owner.name });
+    const user = try ctx.arena.print("{s}:{s}", .{ owner.provider, owner.name });
     const to = endpoint.approve(ctx.arena, request, user) catch return ui.redirect(ctx, "/admin/mcp?err=failed");
     return ui.redirect(ctx, to);
 }

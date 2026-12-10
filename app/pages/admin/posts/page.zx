@@ -22,7 +22,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                 rows={rows}
                 drafts={try publishing.newDrafts(ctx.arena, sources)}
                 pending={pending}
-                warning={if (missing.len > 0) try ctx.fmt("Set {s} in .env to sync.", .{try std.mem.join(ctx.arena, " and ", missing)}) else ""}
+                warning={if (missing.len > 0) try ctx.arena.print("Set {s} in .env to sync.", .{try std.mem.join(ctx.arena, " and ", missing)}) else ""}
             />
         </div>
     );
@@ -43,18 +43,18 @@ const Sync = struct {
     notice: ?ui.Flash = null,
 };
 
-pub fn PostList(ctx: *zx.ComponentContext(struct {
+pub fn PostList(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
     rows: []const Row,
     drafts: []const []const u8,
     pending: []const []const u8,
     warning: []const u8,
-})) zx.Component {
-    const st = ctx.state(Sync, .{ .pending = ctx.props.pending });
-    const sync_action = ctx.action(sync, .{ .on_settle = settled });
+}) zx.Component {
+    const st = hooks.state(Sync, .{ .pending = props.pending });
+    const sync_action = hooks.action(sync, .{st}, .{ .on_settle = settled });
     if (comptime zx.platform.role == .client) target = st;
-    const alloc = ctx.allocator;
+    const alloc = allocator;
     const s = st.get();
-    const can_sync = s.pending.len > 0 and ctx.props.warning.len == 0;
+    const can_sync = s.pending.len > 0 and props.warning.len == 0;
 
     return (
         <div @allocator={alloc} class="adm-page-fill">
@@ -62,7 +62,7 @@ pub fn PostList(ctx: *zx.ComponentContext(struct {
                 <div class="adm-toolbar-main">
                     <h1 class="adm-page-title">Posts</h1>
                     <div class="adm-page-actions">
-                        <button type="button" class="adm-btn adm-btn-ghost" title="Sync to git" onclick={ctx.bind(openSync)}>
+                        <button type="button" class="adm-btn adm-btn-ghost" title="Sync to git" onclick={openSync}>
                             {ui.icon(alloc, .refresh)}
                             {if (s.pending.len > 0) alloc.print("Sync {d}", .{s.pending.len}) catch "Sync" else "Synced"}
                         </button>
@@ -76,8 +76,8 @@ pub fn PostList(ctx: *zx.ComponentContext(struct {
             <dialog id="sync-dialog" class="adm-dialog" aria-labelledby="sync-title">
                 <form action={sync_action} class="adm-dialog-body">
                     <h2 id="sync-title" class="adm-dialog-title">Sync to git</h2>
-                    {if (ctx.props.warning.len > 0) (
-                        <p class="adm-flash adm-flash-warn" role="note">{ctx.props.warning}</p>
+                    {if (props.warning.len > 0) (
+                        <p class="adm-flash adm-flash-warn" role="note">{props.warning}</p>
                     )}
                     {if (s.pending.len == 0) (
                         <p class="adm-page-desc">Everything is in sync.</p>
@@ -93,7 +93,7 @@ pub fn PostList(ctx: *zx.ComponentContext(struct {
                         <textarea class="adm-textarea" name="message" rows="3" required disabled={sync_action.pending}>Update blog</textarea>
                     </label>
                     <div class="adm-dialog-actions">
-                        <button type="button" class="adm-btn adm-btn-ghost" disabled={sync_action.pending} onclick={ctx.bind(closeSync)}>Cancel</button>
+                        <button type="button" class="adm-btn adm-btn-ghost" disabled={sync_action.pending} onclick={closeSync}>Cancel</button>
                         <button type="submit" class="adm-btn adm-btn-primary" disabled={sync_action.pending or !can_sync}>
                             {if (sync_action.pending) "Syncing…" else "Commit and sync"}
                         </button>
@@ -112,7 +112,7 @@ pub fn PostList(ctx: *zx.ComponentContext(struct {
                         </tr>
                     </thead>
                     <tbody>
-                        {for (ctx.props.drafts) |slug| (
+                        {for (props.drafts) |slug| (
                             <tr>
                                 <td>
                                     <a class="adm-table-title" href=`/admin/posts/{slug}`>{slug}</a>
@@ -123,7 +123,7 @@ pub fn PostList(ctx: *zx.ComponentContext(struct {
                                 <td class="adm-hide-sm">-</td>
                             </tr>
                         )}
-                        {for (ctx.props.rows) |p| (
+                        {for (props.rows) |p| (
                             <tr>
                                 <td>
                                     <a class="adm-table-title" href=`/admin/posts/{p.slug}`>{p.title}</a>
@@ -151,11 +151,10 @@ fn contains(paths: []const []const u8, path: []const u8) bool {
     return false;
 }
 
-pub fn sync(a: *zx.server.Action.Stateful) void {
-    const st = a.state(Sync);
+pub fn sync(a: *zx.server.Action, st: *zx.State(Sync)) void {
     var next = st.get();
-    next.notice = commit(a.inner, &next) catch |err| blk: {
-        zx.log.err("posts: sync failed: {any}", .{err});
+    next.notice = commit(a, &next) catch |err| blk: {
+        std.log.err("posts: sync failed: {any}", .{err});
         break :blk .{ .kind = .err, .text = switch (err) {
             error.MissingSecrets => "Set GIT_USERNAME and GIT_PASSWORD in .env to sync.",
             error.MissingMessage => "Write a commit message.",
@@ -166,7 +165,7 @@ pub fn sync(a: *zx.server.Action.Stateful) void {
 }
 
 fn commit(a: *zx.server.Action, next: *Sync) !ui.Flash {
-    const synced = try publishing.sync(a.arena, a.io, a.request.multiFormData().getValue("message") orelse "");
+    const synced = try publishing.sync(a.arena, a.io, a.request.form().get("message") orelse "");
     next.pending = &.{};
     if (synced.posts == 0) return .{ .kind = .ok, .text = "Everything is in sync." };
     return .{ .kind = .ok, .text = try a.arena.print("Committed {d} post(s) and {d} image(s) to git.", .{ synced.posts, synced.images }) };
@@ -182,13 +181,13 @@ fn dialog() ?web.HTMLDialogElement {
     return el.as(web.HTMLDialogElement);
 }
 
-fn openSync(_: *zx.client.Event.Stateful) void {
+fn openSync() void {
     const d = dialog() orelse return;
     defer d.deinit();
     d.showModal();
 }
 
-fn closeSync(_: *zx.client.Event.Stateful) void {
+fn closeSync() void {
     const d = dialog() orelse return;
     defer d.deinit();
     d.close(null);

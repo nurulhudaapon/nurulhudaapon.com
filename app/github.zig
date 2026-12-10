@@ -93,7 +93,7 @@ pub const Client = struct {
         });
         defer response.deinit(c.arena);
         if (response.status.class() != .success) {
-            zx.log.warn("github: {s} returned {d}", .{ url, @backingInt(response.status) });
+            std.log.warn("github: {s} returned {d}", .{ url, @backingInt(response.status) });
             return error.GitHubUnavailable;
         }
         return (try response.json(T, c.arena)).value;

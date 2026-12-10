@@ -268,9 +268,9 @@ pub fn sync(arena: std.mem.Allocator, io: std.Io, id: i64) !void {
 }
 
 fn syncAll(arena: std.mem.Allocator, io: std.Io) void {
-    const sources = list(arena) catch |err| return zx.log.err("calendar: sync failed to list calendars: {any}", .{err});
+    const sources = list(arena) catch |err| return std.log.err("calendar: sync failed to list calendars: {any}", .{err});
     for (sources) |s| sync(arena, io, s.id) catch |err|
-        zx.log.err("calendar: syncing {s} failed: {any}", .{ s.name, err });
+        std.log.err("calendar: syncing {s} failed: {any}", .{ s.name, err });
 }
 
 // main.ts turns this response header into one queue message per calendar id.
@@ -360,7 +360,7 @@ pub fn busy(arena: std.mem.Allocator, io: std.Io, creds: caldav.Credentials, ran
         try zx.util.zxon.serialize(result, &encoded.writer, .{});
         // Dropped on every sync and booking, so it can live as long as the copies.
         kv.put(busy_key, encoded.written(), .{ .ttl = .fromSeconds(prefs.staleSeconds()) }) catch |err|
-            zx.log.warn("schedule: failed to cache busy times: {any}", .{err});
+            std.log.warn("schedule: failed to cache busy times: {any}", .{err});
     }
     return result;
 }
@@ -449,7 +449,7 @@ pub const Link = struct {
 
     pub fn touch(self: Link, arena: std.mem.Allocator, now: i64) void {
         _ = zx.db.run("UPDATE calendar_feeds SET last_used_at = ?2 WHERE id = ?1", .{ self.id, timestamp(arena, now) catch return }) catch |err|
-            zx.log.warn("calendar: failed to record feed use: {any}", .{err});
+            std.log.warn("calendar: failed to record feed use: {any}", .{err});
     }
 };
 
@@ -507,7 +507,7 @@ pub fn renderFeed(arena: std.mem.Allocator, detail: Detail, now: i64) !Feed {
     };
     try feed.write(&out.writer, name, items.items, detail, now);
     if (!stale) kv.put(cache_key, out.written(), .{ .ttl = .fromSeconds(prefs.staleSeconds()) }) catch |err|
-        zx.log.warn("calendar: failed to cache feed: {any}", .{err});
+        std.log.warn("calendar: failed to cache feed: {any}", .{err});
     return .{ .body = out.written(), .stale = stale };
 }
 
@@ -534,7 +534,7 @@ fn fetchFeed(arena: std.mem.Allocator, io: std.Io, url: []const u8) ![]const u8 
     });
     defer response.deinit(arena);
     if (response.status.class() != .success) {
-        zx.log.warn("calendar: GET {s} failed status={d}", .{ url, @backingInt(response.status) });
+        std.log.warn("calendar: GET {s} failed status={d}", .{ url, @backingInt(response.status) });
         return error.FeedError;
     }
     return arena.dupe(u8, response.body);

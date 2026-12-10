@@ -20,7 +20,7 @@ fn githubToken() void {
     var arena: std.heap.ArenaAllocator = .init(zx.allocator);
     defer arena.deinit();
     const token = credentials.fromSecret(arena.allocator(), "github_token") orelse return;
-    github.setToken(token) catch |err| zx.log.warn("github token: {any}", .{err});
+    github.setToken(token) catch |err| std.log.warn("github token: {any}", .{err});
 }
 
 pub const std_options = zx.std_options;

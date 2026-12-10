@@ -11,12 +11,12 @@ const Peek = struct {
     visible: bool = false,
 };
 
-pub fn NetWorthGlance(ctx: *zx.ComponentContext(Props)) zx.Component {
-    const peek = ctx.state(Peek, .{});
+pub fn NetWorthGlance(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: Props) zx.Component {
+    const peek = hooks.state(Peek, .{});
     autohide.target = peek;
-    autohide.io = ctx.io;
-    const load = ctx.action(loadNetWorth, .{ .on_settle = autohide.schedule });
-    const alloc = ctx.allocator;
+    autohide.io = io;
+    const load = hooks.action(loadNetWorth, .{peek}, .{ .on_settle = autohide.schedule });
+    const alloc = allocator;
     const state = peek.get();
     const has_amount = state.amount.len > 0;
     const shown = state.visible and has_amount;
@@ -29,7 +29,7 @@ pub fn NetWorthGlance(ctx: *zx.ComponentContext(Props)) zx.Component {
                     <button
                         type="button"
                         class="adm-glance-peek"
-                        onclick={ctx.bind(hide)}
+                        onclick={hooks.bind(hide, .{peek})}
                         title="Hide balance"
                         aria-label="Hide balance"
                         aria-pressed="true"
@@ -54,7 +54,7 @@ pub fn NetWorthGlance(ctx: *zx.ComponentContext(Props)) zx.Component {
             <span class={if (state.visible) "adm-glance-value" else "adm-glance-value adm-glance-value-masked"}>
                 {if (shown) state.amount else "••••••"}
             </span>
-            {if (ctx.props.link) (
+            {if (props.link) (
                 <a class="adm-glance-sub" href="/admin/finance">
                     {if (has_amount) (
                         <span>{state.account_count} accounts · Open portfolio</span>
@@ -71,9 +71,8 @@ pub fn NetWorthGlance(ctx: *zx.ComponentContext(Props)) zx.Component {
     );
 }
 
-pub fn loadNetWorth(a: *zx.server.Action.Stateful) void {
-    const peek = a.state(Peek);
-    const arena = a.inner.arena;
+pub fn loadNetWorth(a: *zx.server.Action, peek: *zx.State(Peek)) void {
+    const arena = a.arena;
     const summary = finance.portfolio.summary(arena) catch return peek.set(.{});
     peek.set(.{
         .amount = finance.format.money(arena, summary.net_worth, "USD"),
@@ -86,8 +85,7 @@ pub fn loadNetWorth(a: *zx.server.Action.Stateful) void {
     });
 }
 
-fn hide(e: *zx.client.Event.Stateful) void {
-    const peek = e.state(Peek);
+fn hide(peek: *zx.State(Peek)) void {
     var next = peek.get();
     next.visible = false;
     peek.set(next);

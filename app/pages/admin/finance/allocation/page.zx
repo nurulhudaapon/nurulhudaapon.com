@@ -3,11 +3,11 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
         const flag = handle(ctx) catch |err| switch (err) {
             error.InvalidName, error.InvalidPct => "err=invalid",
             else => blk: {
-                zx.log.err("admin: finance allocation failed: {any}", .{err});
+                std.log.err("admin: finance allocation failed: {any}", .{err});
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.fmt("/admin/finance/allocation?{s}", .{flag}));
+        return ui.redirect(ctx, try ctx.arena.print("/admin/finance/allocation?{s}", .{flag}));
     }
 
     const targets = try finance.allocations.targets(ctx.arena);
@@ -115,7 +115,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 }
 
 fn handle(ctx: zx.PageContext) ![]const u8 {
-    const fd = ctx.request.formData();
+    const fd = ctx.request.form();
     const action = fd.get("action") orelse return error.InvalidName;
     if (std.mem.eql(u8, action, "delete")) {
         try finance.allocations.delete(try shared.formInt(fd, "id"));

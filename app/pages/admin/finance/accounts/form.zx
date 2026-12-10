@@ -81,16 +81,16 @@ const AccountInput = struct {
     opened_on: []const u8,
 };
 
-pub fn AccountForm(ctx: *zx.ComponentContext(Props)) zx.Component {
-    const account = ctx.props.account;
-    const form = ctx.state(FormState, .{
+pub fn AccountForm(allocator: zx.Allocator, hooks: *zx.Hooks, props: Props) zx.Component {
+    const account = props.account;
+    const form = hooks.state(FormState, .{
         .id = account.id,
         .group = account.group_name,
-        .groups = ctx.props.groups,
+        .groups = props.groups,
     });
-    const save_action = ctx.action(save, .{});
+    const save_action = hooks.action(save, .{form}, .{});
     const pending = save_action.pending;
-    const alloc = ctx.allocator;
+    const alloc = allocator;
     const state = form.get();
     const creating = state.id == 0;
     const synced = !creating and !std.mem.eql(u8, account.broker, "manual");
@@ -123,7 +123,7 @@ pub fn AccountForm(ctx: *zx.ComponentContext(Props)) zx.Component {
                         <div class="adm-field">
                             <label class="adm-label">Account type</label>
                             <select class="adm-select" name="account_type" disabled={synced}>
-                                {for (ctx.props.account_types) |t| (
+                                {for (props.account_types) |t| (
                                     <option value={t.id} selected={std.mem.eql(u8, account.account_type, t.id)}>{t.label}</option>
                                 )}
                             </select>
@@ -135,7 +135,7 @@ pub fn AccountForm(ctx: *zx.ComponentContext(Props)) zx.Component {
                         <div class="adm-field">
                             <label class="adm-label">Asset class</label>
                             <select class="adm-select" name="asset_class">
-                                {for (ctx.props.asset_classes) |c| (
+                                {for (props.asset_classes) |c| (
                                     <option value={c.name} selected={std.mem.eql(u8, account.asset_class, c.name)}>{c.name}</option>
                                 )}
                             </select>
@@ -150,7 +150,7 @@ pub fn AccountForm(ctx: *zx.ComponentContext(Props)) zx.Component {
                     <div class="adm-invest-grid">
                         <div class="adm-field">
                             <label class="adm-label">Group</label>
-                            <select class="adm-select" name="group" onchange={ctx.bind(onGroupChange)}>
+                            <select class="adm-select" name="group" onchange={hooks.bind(onGroupChange, .{form})}>
                                 <option value="" selected={!state.new_group and state.group.len == 0}>No group</option>
                                 {for (state.groups) |g| (
                                     <option value={g} selected={!state.new_group and std.mem.eql(u8, state.group, g)}>{g}</option>
@@ -179,7 +179,7 @@ pub fn AccountForm(ctx: *zx.ComponentContext(Props)) zx.Component {
                         <div class="adm-field">
                             <label class="adm-label">Currency</label>
                             <select class="adm-select" name="currency" disabled={synced}>
-                                {for (ctx.props.currencies) |c| (
+                                {for (props.currencies) |c| (
                                     <option value={c} selected={std.ascii.eqlIgnoreCase(account.currency, c)}>{if (std.ascii.eqlIgnoreCase(c, "XAU")) "XAU (gold g)" else c}</option>
                                 )}
                             </select>
@@ -208,17 +208,15 @@ pub fn AccountForm(ctx: *zx.ComponentContext(Props)) zx.Component {
     );
 }
 
-fn onGroupChange(e: *zx.client.Event.Stateful) void {
-    const form = e.state(FormState);
+fn onGroupChange(e: zx.client.Event, form: *zx.State(FormState)) void {
     var next = form.get();
     next.new_group = std.mem.eql(u8, e.value() orelse "", new_group_value);
     form.set(next);
 }
 
-pub fn save(a: *zx.server.Action.Stateful) void {
-    const form = a.state(FormState);
-    const input = a.data(AccountInput);
-    const arena = a.inner.arena;
+pub fn save(a: *zx.server.Action, form: *zx.State(FormState)) void {
+    const input = a.form(AccountInput);
+    const arena = a.arena;
     const prev = form.get();
 
     var next = prev;
@@ -231,7 +229,7 @@ pub fn save(a: *zx.server.Action.Stateful) void {
         return form.set(next);
     }
 
-    const id = finance.accounts.save(arena, a.inner.io, .{
+    const id = finance.accounts.save(arena, a.io, .{
         .id = prev.id,
         .name = input.name,
         .institution = input.institution,
@@ -248,7 +246,7 @@ pub fn save(a: *zx.server.Action.Stateful) void {
             error.InvalidName => "Name, account type, asset class, and a supported currency are required.",
             error.AccountMissing => "This account no longer exists.",
             else => blk: {
-                zx.log.err("admin: save account failed: {any}", .{err});
+                std.log.err("admin: save account failed: {any}", .{err});
                 break :blk "Something went wrong. Check the server logs.";
             },
         };

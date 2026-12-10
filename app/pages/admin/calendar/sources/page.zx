@@ -29,7 +29,7 @@ fn failure(err: anyerror) ui.Flash {
 
 fn errorText(err: anyerror) []const u8 {
     return calendars.message(err) orelse {
-        zx.log.err("admin: calendar action failed: {any}", .{err});
+        std.log.err("admin: calendar action failed: {any}", .{err});
         return "Something went wrong. Check the server logs.";
     };
 }
@@ -39,10 +39,10 @@ const PrefsState = struct {
     flash: ?ui.Flash = null,
 };
 
-pub fn PrefsCard(ctx: *zx.ComponentContext(struct { prefs: calendars.Prefs })) zx.Component {
-    const card = ctx.state(PrefsState, .{ .prefs = ctx.props.prefs });
-    const save_action = ctx.action(savePrefs, .{});
-    const alloc = ctx.allocator;
+pub fn PrefsCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { prefs: calendars.Prefs }) zx.Component {
+    const card = hooks.state(PrefsState, .{ .prefs = props.prefs });
+    const save_action = hooks.action(savePrefs, .{card}, .{});
+    const alloc = allocator;
     const state = card.get();
 
     return (
@@ -81,14 +81,13 @@ pub fn PrefsCard(ctx: *zx.ComponentContext(struct { prefs: calendars.Prefs })) z
 
 const PrefsInput = struct { stale_minutes: i64, week_start: []const u8 };
 
-pub fn savePrefs(a: *zx.server.Action.Stateful) void {
-    const card = a.state(PrefsState);
-    const input = a.data(PrefsInput);
+pub fn savePrefs(a: *zx.server.Action, card: *zx.State(PrefsState)) void {
+    const input = a.form(PrefsInput);
     const prefs: calendars.Prefs = .{
         .stale_minutes = input.stale_minutes,
         .week_start = std.meta.stringToEnum(slots.Weekday, input.week_start) orelse card.get().prefs.week_start,
     };
-    prefs.save(a.inner.arena) catch |err| return fail(card, err);
+    prefs.save(a.arena) catch |err| return fail(card, err);
     card.set(.{ .prefs = prefs, .flash = .{ .kind = .ok, .text = "Saved." } });
 }
 
@@ -111,12 +110,12 @@ const SourcesState = struct {
     saved_id: i64 = 0,
 };
 
-pub fn SourcesCard(ctx: *zx.ComponentContext(struct { rows: []const Row, icloud_ready: bool })) zx.Component {
-    const card = ctx.state(SourcesState, .{ .rows = ctx.props.rows });
-    const sync_action = ctx.action(syncCalendars, .{});
-    const add_action = ctx.action(addCalendar, .{});
-    const save_action = ctx.action(saveCalendar, .{});
-    const alloc = ctx.allocator;
+pub fn SourcesCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { rows: []const Row, icloud_ready: bool }) zx.Component {
+    const card = hooks.state(SourcesState, .{ .rows = props.rows });
+    const sync_action = hooks.action(syncCalendars, .{card}, .{});
+    const add_action = hooks.action(addCalendar, .{card}, .{});
+    const save_action = hooks.action(saveCalendar, .{card}, .{});
+    const alloc = allocator;
     const state = card.get();
     const rows = state.rows;
     const saving = save_action.pending;
@@ -131,7 +130,7 @@ pub fn SourcesCard(ctx: *zx.ComponentContext(struct { rows: []const Row, icloud_
                         <p class="adm-label">iCloud</p>
                         <p class="adm-hint">Every calendar in the iCloud account from <a href="/admin/settings">Settings</a>. Sync again after adding or renaming a calendar on your devices.</p>
                     </div>
-                    {if (ctx.props.icloud_ready) (
+                    {if (props.icloud_ready) (
                         <form action={sync_action} class="adm-inline-fields">
                             <button class={if (sync_action.pending) "adm-btn adm-btn-primary adm-btn-busy" else "adm-btn adm-btn-primary"} type="submit" disabled={sync_action.pending}>
                                 {ui.icon(alloc, .refresh)} {if (sync_action.pending) "Syncing…" else "Sync iCloud calendars"}
@@ -180,7 +179,7 @@ pub fn SourcesCard(ctx: *zx.ComponentContext(struct { rows: []const Row, icloud_
                 ) else (
                     <div class="adm-list">
                         {for (rows) |r| (
-                            <form key={r.id} action={save_action} class="adm-cal-source" onchange={ctx.bind(autosave)}>
+                            <form key={r.id} action={save_action} class="adm-cal-source" onchange={autosave}>
                                 <input type="hidden" name="id" value={r.id} />
                                 <input class="adm-input adm-color" type="color" name="color" value={r.color} aria-label="Color" disabled={saving} />
                                 <div class="adm-cal-source-name">
@@ -205,9 +204,8 @@ pub fn SourcesCard(ctx: *zx.ComponentContext(struct { rows: []const Row, icloud_
                                         type="button"
                                         title="Remove calendar"
                                         aria-label="Remove calendar"
-                                        value={r.id}
                                         disabled={saving}
-                                        onclick={ctx.bind(removeCalendar)}
+                                        onclick={hooks.bind(removeCalendar, .{ card, r.id })}
                                     >{ui.icon(alloc, .trash)}</button>
                                 ) else (
                                     <span></span>
@@ -226,31 +224,29 @@ fn refreshed(arena: zx.Allocator, now: i64, prev: SourcesState, flash: ?ui.Flash
     next.flash = flash;
     next.saved_id = 0;
     const list = calendars.list(arena) catch |err| {
-        zx.log.err("admin: listing calendars failed: {any}", .{err});
+        std.log.err("admin: listing calendars failed: {any}", .{err});
         return next;
     };
     next.rows = sourceRows(arena, now, list) catch prev.rows;
     return next;
 }
 
-pub fn syncCalendars(a: *zx.server.Action.Stateful) void {
-    const card = a.state(SourcesState);
-    const arena = a.inner.arena;
-    const io = a.inner.io;
+pub fn syncCalendars(a: *zx.server.Action, card: *zx.State(SourcesState)) void {
+    const arena = a.arena;
+    const io = a.io;
     calendars.syncIcloud(arena, io) catch |err| return fail(card, err);
-    _ = calendars.requestSync(arena, io, a.inner.response, true);
+    _ = calendars.requestSync(arena, io, a.response, true);
     card.set(refreshed(arena, timestamp(io), card.get(), .{ .kind = .ok, .text = "iCloud calendars synced. Their events load in the background." }));
 }
 
 const AddInput = struct { url: []const u8, name: []const u8, color: []const u8 };
 
-pub fn addCalendar(a: *zx.server.Action.Stateful) void {
-    const card = a.state(SourcesState);
-    const arena = a.inner.arena;
-    const io = a.inner.io;
-    const input = a.data(AddInput);
+pub fn addCalendar(a: *zx.server.Action, card: *zx.State(SourcesState)) void {
+    const arena = a.arena;
+    const io = a.io;
+    const input = a.form(AddInput);
     calendars.addFeed(arena, io, input.url, input.name, input.color) catch |err| return fail(card, err);
-    _ = calendars.requestSync(arena, io, a.inner.response, true);
+    _ = calendars.requestSync(arena, io, a.response, true);
     var next = refreshed(arena, timestamp(io), card.get(), .{ .kind = .ok, .text = "Calendar added. Its events load in the background." });
     next.add_key +%= 1;
     card.set(next);
@@ -265,9 +261,8 @@ const SaveInput = struct {
     in_feed: bool,
 };
 
-pub fn saveCalendar(a: *zx.server.Action.Stateful) void {
-    const card = a.state(SourcesState);
-    const input = a.data(SaveInput);
+pub fn saveCalendar(a: *zx.server.Action, card: *zx.State(SourcesState)) void {
+    const input = a.form(SaveInput);
     calendars.update(input.id, .{
         .name = input.name,
         .color = input.color,
@@ -275,23 +270,21 @@ pub fn saveCalendar(a: *zx.server.Action.Stateful) void {
         .blocks_booking = input.blocks_booking,
         .in_feed = input.in_feed,
     }) catch |err| return fail(card, err);
-    var next = refreshed(a.inner.arena, timestamp(a.inner.io), card.get(), null);
+    var next = refreshed(a.arena, timestamp(a.io), card.get(), null);
     next.saved_id = input.id;
     card.set(next);
 }
 
 // `requestSubmit` rather than `submit` so the change goes through the form's action.
-fn autosave(e: *zx.client.Event.Stateful) void {
+fn autosave(e: zx.client.Event) void {
     const form = e.currentTarget() orelse return;
     defer form.deinit();
     form.call(void, "requestSubmit", .{}) catch {};
 }
 
-pub fn removeCalendar(e: *zx.server.Event.Stateful) void {
-    const card = e.state(SourcesState);
-    const id = std.fmt.parseInt(i64, e.value() orelse "", 10) catch return;
+pub fn removeCalendar(e: *zx.server.Event, card: *zx.State(SourcesState), id: i64) void {
     calendars.removeFeed(id) catch |err| return fail(card, err);
-    card.set(refreshed(e.inner.arena, timestamp(e.inner.io), card.get(), .{ .kind = .ok, .text = "Calendar removed." }));
+    card.set(refreshed(e.arena, timestamp(e.io), card.get(), .{ .kind = .ok, .text = "Calendar removed." }));
 }
 
 fn sourceRows(arena: zx.Allocator, now: i64, sources: []const calendars.Source) ![]const Row {
@@ -329,10 +322,10 @@ const LinksState = struct {
     form_key: u32 = 0,
 };
 
-pub fn LinksCard(ctx: *zx.ComponentContext(struct { links: []const LinkRow })) zx.Component {
-    const card = ctx.state(LinksState, .{ .links = ctx.props.links });
-    const create_action = ctx.action(createLink, .{});
-    const alloc = ctx.allocator;
+pub fn LinksCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { links: []const LinkRow }) zx.Component {
+    const card = hooks.state(LinksState, .{ .links = props.links });
+    const create_action = hooks.action(createLink, .{card}, .{});
+    const alloc = allocator;
     const state = card.get();
 
     return (
@@ -351,7 +344,7 @@ pub fn LinksCard(ctx: *zx.ComponentContext(struct { links: []const LinkRow })) z
                     <div class="adm-stack-fields">
                         <input class="adm-input adm-mono" readonly value={c.url} aria-label="Subscription link" />
                         <div class="adm-inline-fields">
-                            <button class="adm-btn" type="button" onclick={ctx.bind(copyLink)}>
+                            <button class="adm-btn" type="button" onclick={hooks.bind(copyLink, .{card})}>
                                 {ui.icon(alloc, if (state.copied) .check else .file)} {if (state.copied) "Copied" else "Copy"}
                             </button>
                             <a class="adm-btn adm-btn-primary" href={c.webcal}>{ui.icon(alloc, .calendar)} Open in Calendar app</a>
@@ -369,8 +362,7 @@ pub fn LinksCard(ctx: *zx.ComponentContext(struct { links: []const LinkRow })) z
                     <button
                         class="adm-btn adm-btn-ghost adm-btn-danger"
                         type="button"
-                        value={l.id}
-                        onclick={ctx.bind(revokeLink)}
+                        onclick={hooks.bind(revokeLink, .{ card, l.id })}
                     >Revoke</button>
                 </div>
             )}
@@ -402,7 +394,7 @@ pub fn LinksCard(ctx: *zx.ComponentContext(struct { links: []const LinkRow })) z
 
 fn reloadLinks(arena: zx.Allocator, now: i64, prev: []const LinkRow) []const LinkRow {
     const links = calendars.Link.list(arena) catch |err| {
-        zx.log.err("admin: listing calendar links failed: {any}", .{err});
+        std.log.err("admin: listing calendar links failed: {any}", .{err});
         return prev;
     };
     return linkRows(arena, now, links) catch prev;
@@ -410,41 +402,37 @@ fn reloadLinks(arena: zx.Allocator, now: i64, prev: []const LinkRow) []const Lin
 
 const LinkInput = struct { label: []const u8, detail: []const u8 };
 
-pub fn createLink(a: *zx.server.Action.Stateful) void {
-    const card = a.state(LinksState);
-    const arena = a.inner.arena;
-    const input = a.data(LinkInput);
+pub fn createLink(a: *zx.server.Action, card: *zx.State(LinksState)) void {
+    const arena = a.arena;
+    const input = a.form(LinkInput);
     var next = card.get();
     next.copied = false;
 
     const detail = std.meta.stringToEnum(calendars.Detail, input.detail) orelse .busy;
-    const token = calendars.Link.create(arena, a.inner.io, input.label, detail) catch |err| {
+    const token = calendars.Link.create(arena, a.io, input.label, detail) catch |err| {
         next.flash = if (err == error.InvalidName)
             .{ .kind = .err, .text = "Give the link a name (up to 60 characters), like the device it's for." }
         else
             failure(err);
         return card.set(next);
     };
-    const url = calendars.Link.url(arena, site.origin(a.inner.request), token) catch return;
+    const url = calendars.Link.url(arena, site.origin(a.request), token) catch return;
     next.created = .{ .url = url.https, .webcal = url.webcal, .detail = detail.label() };
-    next.links = reloadLinks(arena, timestamp(a.inner.io), next.links);
+    next.links = reloadLinks(arena, timestamp(a.io), next.links);
     next.flash = null;
     next.form_key +%= 1;
     card.set(next);
 }
 
-pub fn revokeLink(e: *zx.server.Event.Stateful) void {
-    const card = e.state(LinksState);
-    const id = std.fmt.parseInt(i64, e.value() orelse "", 10) catch return;
+pub fn revokeLink(e: *zx.server.Event, card: *zx.State(LinksState), id: i64) void {
     calendars.Link.revoke(id) catch |err| return fail(card, err);
     var next = card.get();
-    next.links = reloadLinks(e.inner.arena, timestamp(e.inner.io), next.links);
+    next.links = reloadLinks(e.arena, timestamp(e.io), next.links);
     next.flash = .{ .kind = .ok, .text = "Link revoked. Anything subscribed to it stops updating." };
     card.set(next);
 }
 
-fn copyLink(e: *zx.client.Event.Stateful) void {
-    const card = e.state(LinksState);
+fn copyLink(card: *zx.State(LinksState)) void {
     var next = card.get();
     const c = next.created orelse return;
     const js = zx.client.js;

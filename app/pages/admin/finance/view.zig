@@ -30,7 +30,7 @@ pub fn barWidth(arena: std.mem.Allocator, pct: f64) []const u8 {
     return arena.print("width:{d:.1}%", .{@max(0, @min(pct, 100))}) catch "width:0%";
 }
 
-pub fn isActivationKey(e: *zx.client.Event.Stateful) bool {
+pub fn isActivationKey(e: zx.client.Event) bool {
     const key = e.key() orelse return false;
     return std.mem.eql(u8, key, "Enter") or std.mem.eql(u8, key, " ");
 }

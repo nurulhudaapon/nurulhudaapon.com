@@ -12,14 +12,14 @@ const BookInput = struct {
     website: []const u8,
 };
 
-pub fn Scheduler(ctx: *zx.ComponentContext(Props)) zx.Component {
-    const day_idx = ctx.state(usize, firstOpenDay(ctx.props.days));
-    const slot = ctx.state(i64, 0);
-    const result = ctx.state(Result, .{});
-    const book_action = ctx.action(book, .{});
+pub fn Scheduler(allocator: zx.Allocator, hooks: *zx.Hooks, props: Props) zx.Component {
+    const day_idx = hooks.state(usize, firstOpenDay(props.days));
+    const slot = hooks.state(i64, 0);
+    const result = hooks.state(Result, .{});
+    const book_action = hooks.action(book, .{ slot, result }, .{});
     const pending = book_action.pending;
-    const alloc = ctx.allocator;
-    const days = ctx.props.days;
+    const alloc = allocator;
+    const days = props.days;
 
     if (result.get().booked_at != 0) {
         return (
@@ -58,17 +58,16 @@ pub fn Scheduler(ctx: *zx.ComponentContext(Props)) zx.Component {
                         Times in <strong>{cityName(alloc, zone)}</strong> ({viewer.offsetLabel(alloc, firstSlot(days))})
                     </span>
                 </p>
-                <p class="schedule-tz">{ctx.props.slot_minutes}-minute meetings</p>
+                <p class="schedule-tz">{props.slot_minutes}-minute meetings</p>
             </div>
             <nav class="schedule-days" aria-label="Choose a day">
                 {for (days, 0..) |d, i| (
                     <button
                         type="button"
                         class={dayClass(d, i == day_idx.get())}
-                        value={i}
                         aria-pressed={if (i == day_idx.get()) "true" else "false"}
                         disabled={pending}
-                        onclick={ctx.bind(pickDay)}
+                        onclick={hooks.bind(pickDay, .{ i, day_idx, slot, result })}
                     >
                         <span class="schedule-day-weekday">{d.weekday}</span>
                         <span class="schedule-day-date">{d.day_of_month}</span>
@@ -85,9 +84,8 @@ pub fn Scheduler(ctx: *zx.ComponentContext(Props)) zx.Component {
                     <button
                         type="button"
                         class={if (s.start == slot.get()) "schedule-slot schedule-slot-selected" else "schedule-slot"}
-                        value={s.start}
                         disabled={pending}
-                        onclick={ctx.bind(pickSlot)}
+                        onclick={hooks.bind(pickSlot, .{ s.start, slot, result })}
                     >
                         <span class={viewer.class("")}>{viewer.time(alloc, s.start)}</span>
                     </button>
@@ -116,51 +114,44 @@ pub fn Scheduler(ctx: *zx.ComponentContext(Props)) zx.Component {
     );
 }
 
-pub fn MeetingTime(ctx: *zx.ComponentContext(struct { start: i64, end: i64 })) zx.Component {
-    const alloc = ctx.allocator;
-    const start = ctx.props.start;
+pub fn MeetingTime(allocator: zx.Allocator, props: struct { start: i64, end: i64 }) zx.Component {
+    const alloc = allocator;
+    const start = props.start;
     return (
         <p @allocator={alloc} class="meeting-when">
             <span class={viewer.class("meeting-when-main")}>{viewer.when(alloc, start)}</span>
-            <span class={viewer.class("meeting-when-sub")}>Until {viewer.time(alloc, ctx.props.end)}, {viewer.zoneLabel(alloc, start)}</span>
+            <span class={viewer.class("meeting-when-sub")}>Until {viewer.time(alloc, props.end)}, {viewer.zoneLabel(alloc, start)}</span>
         </p>
     );
 }
 
-fn pickDay(e: *zx.client.Event.Stateful) void {
-    const idx = std.fmt.parseInt(usize, e.value() orelse return, 10) catch return;
-    e.state(usize).set(idx);
-    e.state(i64).set(0);
-    e.state(Result).set(.{});
+fn pickDay(idx: usize, day_idx: *zx.State(usize), slot: *zx.State(i64), result: *zx.State(Result)) void {
+    day_idx.set(idx);
+    slot.set(0);
+    result.set(.{});
 }
 
-// State handles are positional, so the day slot is taken and skipped.
-fn pickSlot(e: *zx.client.Event.Stateful) void {
-    const start = std.fmt.parseInt(i64, e.value() orelse return, 10) catch return;
-    _ = e.state(usize);
-    e.state(i64).set(start);
-    e.state(Result).set(.{});
+fn pickSlot(start: i64, slot: *zx.State(i64), result: *zx.State(Result)) void {
+    slot.set(start);
+    result.set(.{});
 }
 
-pub fn book(a: *zx.server.Action.Stateful) void {
-    _ = a.state(usize);
-    const slot = a.state(i64);
-    const result = a.state(Result);
-    const input = a.data(BookInput);
-    const arena = a.inner.arena;
+pub fn book(a: *zx.server.Action, slot: *zx.State(i64), result: *zx.State(Result)) void {
+    const input = a.form(BookInput);
+    const arena = a.arena;
 
-    const outcome = booking.book(arena, a.inner.io, slot.get(), .{
+    const outcome = booking.book(arena, a.io, slot.get(), .{
         .name = input.name,
         .email = input.email,
         .notes = input.notes,
         .honeypot = input.website,
-        .origin = site.origin(a.inner.request),
-        .ip = a.inner.request.headers.get("cf-connecting-ip"),
+        .origin = site.origin(a.request),
+        .ip = a.request.headers.get("cf-connecting-ip"),
     });
     switch (outcome) {
         .booked => {
             // /schedule already sees the booking; the sync brings it into the admin calendar.
-            _ = calendars.requestSync(arena, a.inner.io, a.inner.response, true);
+            _ = calendars.requestSync(arena, a.io, a.response, true);
             result.set(.{ .booked_at = slot.get() });
         },
         .invalid => result.set(.{ .err = "Please check your details and pick a valid time." }),

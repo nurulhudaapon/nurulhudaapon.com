@@ -1,12 +1,12 @@
 pub fn Page(ctx: zx.PageContext) !zx.Component {
     const filter = std.meta.stringToEnum(db.Filter, ctx.request.query.get("filter") orelse "") orelse .unanswered;
-    const back = try ctx.fmt("/admin/questions?filter={s}", .{@tagName(filter)});
+    const back = try ctx.arena.print("/admin/questions?filter={s}", .{@tagName(filter)});
     if (ctx.request.method == .POST) {
         const flag = handle(ctx) catch |err| blk: {
-            zx.log.err("admin: question action failed: {any}", .{err});
+            std.log.err("admin: question action failed: {any}", .{err});
             break :blk "err=failed";
         };
-        return ui.redirect(ctx, try ctx.fmt("{s}&{s}", .{ back, flag }));
+        return ui.redirect(ctx, try ctx.arena.print("{s}&{s}", .{ back, flag }));
     }
 
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
@@ -93,7 +93,7 @@ fn QuestionItem(allocator: zx.Allocator, props: struct { q: db.Question, now: i6
 }
 
 fn handle(ctx: zx.PageContext) ![]const u8 {
-    const fd = ctx.request.formData();
+    const fd = ctx.request.form();
     const id = try std.fmt.parseInt(i64, fd.get("id") orelse "", 10);
     if (std.mem.eql(u8, fd.get("action") orelse "", "delete")) {
         try db.softDelete(id);

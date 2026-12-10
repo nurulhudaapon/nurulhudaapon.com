@@ -16,11 +16,11 @@ const State = struct {
 
 // Render inline like `AccountsPanel`: the trend tab's server event is only
 // registered when this card renders.
-pub fn AllocationCard(ctx: *zx.ComponentContext(struct { allocations: []const finance.allocations.Actual })) zx.Component {
-    const card = ctx.state(State, .{});
-    const alloc = ctx.allocator;
+pub fn AllocationCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { allocations: []const finance.allocations.Actual }) zx.Component {
+    const card = hooks.state(State, .{});
+    const alloc = allocator;
     const state = card.get();
-    const allocations = ctx.props.allocations;
+    const allocations = props.allocations;
     const on_trend = state.tab == .trend;
     const hidden = allocations.len -| preview_len;
     const shown = if (state.expanded) allocations else allocations[0..@min(allocations.len, preview_len)];
@@ -34,16 +34,16 @@ pub fn AllocationCard(ctx: *zx.ComponentContext(struct { allocations: []const fi
                         role="tab"
                         class="adm-card-tab"
                         aria-selected={ariaBool(!on_trend)}
-                        onclick={ctx.bind(showAllocation)}
+                        onclick={hooks.bind(showAllocation, .{card})}
                     >Allocation</button>
                     <button
                         type="button"
                         role="tab"
                         class="adm-card-tab"
                         aria-selected={ariaBool(on_trend)}
-                        onpointerdown={ctx.bind(openTrend)}
-                        onkeydown={ctx.bind(openTrendKey)}
-                        onclick={ctx.bind(showTrend)}
+                        onpointerdown={hooks.bind(openTrend, .{card})}
+                        onkeydown={hooks.bind(openTrendKey, .{card})}
+                        onclick={hooks.bind(showTrend, .{card})}
                     >Net worth</button>
                 </div>
                 {if (on_trend and state.loading) (
@@ -131,7 +131,7 @@ pub fn AllocationCard(ctx: *zx.ComponentContext(struct { allocations: []const fi
                                     aria-expanded={ariaBool(state.expanded)}
                                     aria-label={if (state.expanded) "Show fewer" else alloc.print("Show {d} more", .{hidden}) catch "Show more"}
                                     title={if (state.expanded) "Show fewer" else "Show all"}
-                                    onclick={ctx.bind(toggleExpanded)}
+                                    onclick={hooks.bind(toggleExpanded, .{card})}
                                 >
                                     {if (!state.expanded) (
                                         <span>{alloc.print("+{d}", .{hidden}) catch ""}</span>
@@ -151,23 +151,20 @@ fn ariaBool(value: bool) []const u8 {
     return if (value) "true" else "false";
 }
 
-fn toggleExpanded(e: *zx.client.Event.Stateful) void {
-    const card = e.state(State);
+fn toggleExpanded(card: *zx.State(State)) void {
     var next = card.get();
     next.expanded = !next.expanded;
     card.set(next);
 }
 
-fn showAllocation(e: *zx.client.Event.Stateful) void {
-    const card = e.state(State);
+fn showAllocation(card: *zx.State(State)) void {
     var next = card.get();
     next.tab = .allocation;
     card.set(next);
 }
 
 // Switches tabs before the server event goes out; spins until the first load lands.
-fn openTrend(e: *zx.client.Event.Stateful) void {
-    const card = e.state(State);
+fn openTrend(card: *zx.State(State)) void {
     var next = card.get();
     next.tab = .trend;
     next.expanded = false;
@@ -175,15 +172,14 @@ fn openTrend(e: *zx.client.Event.Stateful) void {
     card.set(next);
 }
 
-fn openTrendKey(e: *zx.client.Event.Stateful) void {
-    if (shared.isActivationKey(e)) openTrend(e);
+fn openTrendKey(e: zx.client.Event, card: *zx.State(State)) void {
+    if (shared.isActivationKey(e)) openTrend(card);
 }
 
 // Ziex keeps handlers bound from the first render, so this runs on every click
 // and only queries the first time.
-pub fn showTrend(e: *zx.server.Event.Stateful) void {
-    const card = e.state(State);
-    const arena = e.inner.arena;
+pub fn showTrend(e: *zx.server.Event, card: *zx.State(State)) void {
+    const arena = e.arena;
     var next = card.get();
     next.tab = .trend;
     next.expanded = false;
@@ -191,7 +187,7 @@ pub fn showTrend(e: *zx.server.Event.Stateful) void {
     if (next.loaded) return card.set(next);
 
     const history = finance.history.netWorth(arena, change_days) catch |err| {
-        zx.log.err("admin: load net worth trend failed: {any}", .{err});
+        std.log.err("admin: load net worth trend failed: {any}", .{err});
         next.failed = true;
         return card.set(next);
     };

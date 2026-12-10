@@ -54,7 +54,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
             <section class="adm-card adm-card-gap">
                 <div class="adm-section-head">
                     <span>Balance history</span>
-                    <span class="adm-hint">{if (account.opened_on) |d| ctx.fmt("Since opening on {s}", .{d}) catch d else "Since first recorded"}</span>
+                    <span class="adm-hint">{if (account.opened_on) |d| ctx.arena.print("Since opening on {s}", .{d}) catch d else "Since first recorded"}</span>
                 </div>
                 <div class="adm-card-pad">
                     <trend.TrendChart
@@ -229,18 +229,18 @@ const BalanceState = struct {
     form_key: u32 = 0,
 };
 
-pub fn BalanceCard(ctx: *zx.ComponentContext(BalanceProps)) zx.Component {
-    const p = ctx.props;
-    const card = ctx.state(BalanceState, .{
+pub fn BalanceCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: BalanceProps) zx.Component {
+    const p = props;
+    const card = hooks.state(BalanceState, .{
         .id = p.id,
         .currency = p.currency,
         .amount = p.amount,
         .updated = p.updated,
         .needs_update = p.needs_update,
     });
-    const update_action = ctx.action(updateBalance, .{});
+    const update_action = hooks.action(updateBalance, .{card}, .{});
     const pending = update_action.pending;
-    const alloc = ctx.allocator;
+    const alloc = allocator;
     const state = card.get();
 
     return (
@@ -280,18 +280,17 @@ pub fn BalanceCard(ctx: *zx.ComponentContext(BalanceProps)) zx.Component {
 
 const BalanceInput = struct { balance: f64 };
 
-pub fn updateBalance(a: *zx.server.Action.Stateful) void {
-    const card = a.state(BalanceState);
-    const input = a.data(BalanceInput);
-    const arena = a.inner.arena;
+pub fn updateBalance(a: *zx.server.Action, card: *zx.State(BalanceState)) void {
+    const input = a.form(BalanceInput);
+    const arena = a.arena;
     var next = card.get();
 
-    finance.accounts.updateBalance(arena, a.inner.io, next.id, input.balance) catch |err| {
+    finance.accounts.updateBalance(arena, a.io, next.id, input.balance) catch |err| {
         next.err = switch (err) {
             error.InvalidAmount => "Enter a balance of zero or more.",
             error.AccountMissing => "Only manual accounts can be updated here.",
             else => blk: {
-                zx.log.err("admin: update balance failed: {any}", .{err});
+                std.log.err("admin: update balance failed: {any}", .{err});
                 break :blk "Something went wrong. Check the server logs.";
             },
         };

@@ -4,11 +4,11 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
             error.InvalidRules => "err=invalid",
             error.InvalidUrl => "err=bad_url",
             else => blk: {
-                zx.log.err("admin: saving availability failed: {any}", .{err});
+                std.log.err("admin: saving availability failed: {any}", .{err});
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.fmt("/admin/availability?{s}", .{flag}));
+        return ui.redirect(ctx, try ctx.arena.print("/admin/availability?{s}", .{flag}));
     }
 
     const rules = settings.load(ctx.arena);
@@ -108,7 +108,7 @@ const weekdays = [_]slots.Weekday{ .mon, .tue, .wed, .thu, .fri, .sat, .sun };
 const lengths = [_]i64{ 15, 20, 30, 45, 60, 90 };
 
 fn save(ctx: zx.PageContext) ![]const u8 {
-    const fd = ctx.request.formData();
+    const fd = ctx.request.form();
     var rules: slots.Rules = .{
         .slot_minutes = try formInt(fd, "slot_minutes"),
         .day_start = settings.parseTime(fd.get("day_start") orelse "") orelse return error.InvalidRules,

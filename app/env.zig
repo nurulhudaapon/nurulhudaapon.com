@@ -18,8 +18,8 @@ pub fn load(init: zx.Init) void {
     const arena = arena_state.allocator();
 
     var batch: zx.Db.Batch = .init(arena);
-    apply(arena, init.io, &batch) catch |err| zx.log.err("env: failed to set up credentials: {any}", .{err});
-    batch.exec(zx.db) catch |err| zx.log.err("env: failed to save credentials: {any}", .{err});
+    apply(arena, init.io, &batch) catch |err| std.log.err("env: failed to set up credentials: {any}", .{err});
+    batch.exec(zx.db) catch |err| std.log.err("env: failed to save credentials: {any}", .{err});
 }
 
 fn secret(arena: std.mem.Allocator, name: []const u8) ?[]const u8 {
@@ -51,27 +51,27 @@ fn apply(arena: std.mem.Allocator, io: std.Io, batch: *zx.Db.Batch) !void {
     if (current) |url| for (calendars) |cal| {
         if (caldav.sameCalendar(cal.url, url)) return;
     };
-    if (current) |url| zx.log.warn("env: calendar {s} no longer exists, picking another", .{url});
+    if (current) |url| std.log.warn("env: calendar {s} no longer exists, picking another", .{url});
 
     const calendar = pick(calendars, user, secret(arena, "CALDAV_CALENDAR")) orelse return;
     try put(batch, "caldav_calendar_url", calendar.url);
-    zx.log.info("env: using calendar \"{s}\" for {s} ({s})", .{ calendar.name, user, calendar.url });
+    std.log.info("env: using calendar \"{s}\" for {s} ({s})", .{ calendar.name, user, calendar.url });
 }
 
 fn pick(calendars: []const caldav.Calendar, user: []const u8, wanted: ?[]const u8) ?caldav.Calendar {
     if (calendars.len == 0) {
-        zx.log.warn("env: no event calendars found for {s}", .{user});
+        std.log.warn("env: no event calendars found for {s}", .{user});
         return null;
     }
     if (wanted) |name| for (calendars) |cal| {
         if (std.ascii.eqlIgnoreCase(cal.name, name)) return cal;
     };
-    for (calendars) |cal| zx.log.info("env: calendar \"{s}\" {s}", .{ cal.name, cal.url });
+    for (calendars) |cal| std.log.info("env: calendar \"{s}\" {s}", .{ cal.name, cal.url });
     if (wanted) |name| {
-        zx.log.warn("env: no calendar named \"{s}\", set CALDAV_CALENDAR to one listed above", .{name});
+        std.log.warn("env: no calendar named \"{s}\", set CALDAV_CALENDAR to one listed above", .{name});
         return null;
     }
-    zx.log.info("env: set CALDAV_CALENDAR to pick another calendar", .{});
+    std.log.info("env: set CALDAV_CALENDAR to pick another calendar", .{});
     return calendars[0];
 }
 

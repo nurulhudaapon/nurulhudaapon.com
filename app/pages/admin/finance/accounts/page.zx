@@ -115,15 +115,15 @@ const ItemState = struct {
     err: []const u8 = "",
 };
 
-pub fn AccountItem(ctx: *zx.ComponentContext(ItemProps)) zx.Component {
-    const p = ctx.props;
+pub fn AccountItem(allocator: zx.Allocator, hooks: *zx.Hooks, props: ItemProps) zx.Component {
+    const p = props;
     const a = p.account;
     const stale = a.isStale();
-    const item = ctx.state(ItemState, .{ .id = a.id, .asset_class = a.asset_class, .stale = stale });
-    const set_class = ctx.action(setClass, .{});
-    const set_stale = ctx.action(toggleStale, .{});
-    const delete = ctx.action(deleteAccount, .{});
-    const alloc = ctx.allocator;
+    const item = hooks.state(ItemState, .{ .id = a.id, .asset_class = a.asset_class, .stale = stale });
+    const set_class = hooks.action(setClass, .{item}, .{});
+    const set_stale = hooks.action(toggleStale, .{item}, .{});
+    const delete = hooks.action(deleteAccount, .{item}, .{});
+    const alloc = allocator;
     const state = item.get();
     const busy = set_class.pending or set_stale.pending or delete.pending;
 
@@ -192,23 +192,20 @@ pub fn AccountItem(ctx: *zx.ComponentContext(ItemProps)) zx.Component {
     );
 }
 
-pub fn setClass(a: *zx.server.Action.Stateful) void {
-    const item = a.state(ItemState);
-    const class = a.data(struct { asset_class: []const u8 }).asset_class;
+pub fn setClass(a: *zx.server.Action, item: *zx.State(ItemState)) void {
+    const class = a.form(struct { asset_class: []const u8 }).asset_class;
     var next = item.get();
-    if (commit(&next, finance.accounts.setAssetClass(a.inner.arena, next.id, class))) next.asset_class = class;
+    if (commit(&next, finance.accounts.setAssetClass(a.arena, next.id, class))) next.asset_class = class;
     item.set(next);
 }
 
-pub fn toggleStale(a: *zx.server.Action.Stateful) void {
-    const item = a.state(ItemState);
+pub fn toggleStale(_: *zx.server.Action, item: *zx.State(ItemState)) void {
     var next = item.get();
     if (commit(&next, finance.accounts.setStale(next.id, !next.stale))) next.stale = !next.stale;
     item.set(next);
 }
 
-pub fn deleteAccount(a: *zx.server.Action.Stateful) void {
-    const item = a.state(ItemState);
+pub fn deleteAccount(_: *zx.server.Action, item: *zx.State(ItemState)) void {
     var next = item.get();
     if (commit(&next, finance.accounts.deleteManual(next.id))) next.deleted = true;
     item.set(next);
@@ -220,11 +217,11 @@ const GroupState = struct {
     err: []const u8 = "",
 };
 
-pub fn GroupItem(ctx: *zx.ComponentContext(finance.accounts.GroupSummary)) zx.Component {
-    const group = ctx.state(GroupState, .{ .name = ctx.props.name });
-    const rename = ctx.action(renameGroup, .{});
-    const remove = ctx.action(ungroup, .{});
-    const alloc = ctx.allocator;
+pub fn GroupItem(allocator: zx.Allocator, hooks: *zx.Hooks, props: finance.accounts.GroupSummary) zx.Component {
+    const group = hooks.state(GroupState, .{ .name = props.name });
+    const rename = hooks.action(renameGroup, .{group}, .{});
+    const remove = hooks.action(ungroup, .{group}, .{});
+    const alloc = allocator;
     const state = group.get();
 
     if (state.removed) return (<tr @allocator={alloc} hidden></tr>);
@@ -242,7 +239,7 @@ pub fn GroupItem(ctx: *zx.ComponentContext(finance.accounts.GroupSummary)) zx.Co
                     <span class="adm-table-sub adm-text-err" role="status">{state.err}</span>
                 )}
             </td>
-            <td>{shared.accountCount(alloc, ctx.props.account_count)}</td>
+            <td>{shared.accountCount(alloc, props.account_count)}</td>
             <td class="adm-table-actions">
                 <form action={remove}>
                     <button class="adm-btn adm-btn-ghost" type="submit" disabled={remove.pending}>
@@ -254,10 +251,9 @@ pub fn GroupItem(ctx: *zx.ComponentContext(finance.accounts.GroupSummary)) zx.Co
     );
 }
 
-pub fn renameGroup(a: *zx.server.Action.Stateful) void {
-    const group = a.state(GroupState);
+pub fn renameGroup(a: *zx.server.Action, group: *zx.State(GroupState)) void {
     var next = group.get();
-    const name = std.mem.trim(u8, a.data(struct { name: []const u8 }).name, " \t\r\n");
+    const name = std.mem.trim(u8, a.form(struct { name: []const u8 }).name, " \t\r\n");
     if (name.len == 0) {
         next.err = "Give the group a name, or use Ungroup.";
     } else if (commit(&next, finance.accounts.renameGroup(next.name, name))) {
@@ -266,8 +262,7 @@ pub fn renameGroup(a: *zx.server.Action.Stateful) void {
     group.set(next);
 }
 
-pub fn ungroup(a: *zx.server.Action.Stateful) void {
-    const group = a.state(GroupState);
+pub fn ungroup(_: *zx.server.Action, group: *zx.State(GroupState)) void {
     var next = group.get();
     if (commit(&next, finance.accounts.renameGroup(next.name, ""))) next.removed = true;
     group.set(next);
@@ -276,7 +271,7 @@ pub fn ungroup(a: *zx.server.Action.Stateful) void {
 fn commit(next: anytype, result: anyerror!void) bool {
     result catch |err| {
         next.err = if (err == error.InvalidName) "Pick a valid asset class." else blk: {
-            zx.log.err("admin: finance account action failed: {any}", .{err});
+            std.log.err("admin: finance account action failed: {any}", .{err});
             break :blk "Something went wrong. Check the server logs.";
         };
         return false;
@@ -288,9 +283,9 @@ fn commit(next: anytype, result: anyerror!void) bool {
 
 // Closes open row menus on any click outside them. Zig can't hand the DOM a
 // listener, so this installs a small one once per page load.
-pub fn RowMenuCloser(ctx: *zx.ComponentContext(struct {})) zx.Component {
+pub fn RowMenuCloser(allocator: zx.Allocator) zx.Component {
     if (comptime zx.platform.role == .client) row_menu.install();
-    return (<span @allocator={ctx.allocator} hidden aria-hidden="true"></span>);
+    return (<span @{allocator} hidden aria-hidden="true"></span>);
 }
 
 const row_menu = struct {

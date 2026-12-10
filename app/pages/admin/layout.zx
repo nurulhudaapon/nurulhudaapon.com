@@ -86,13 +86,13 @@ fn NavItem(allocator: zx.Allocator, props: struct {
 
 const BadgeKind = enum { unanswered, upcoming };
 
-pub fn NavBadge(ctx: *zx.ComponentContext(struct { kind: BadgeKind })) zx.Component {
-    const count = ctx.state(i64, 0);
-    if (comptime zx.platform.role == .client) feed.watch(ctx.io, ctx.props.kind, count);
+pub fn NavBadge(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: struct { kind: BadgeKind }) zx.Component {
+    const count = hooks.state(i64, 0);
+    if (comptime zx.platform.role == .client) feed.watch(io, props.kind, count);
 
     const n = count.get();
     return (
-        <span @allocator={ctx.allocator} class="adm-nav-badge" hidden={n <= 0}>{n}</span>
+        <span @{allocator} class="adm-nav-badge" hidden={n <= 0}>{n}</span>
     );
 }
 
@@ -136,15 +136,15 @@ const feed = struct {
 const rail_cookie = "adm_rail";
 
 /// Collapses the sidebar to icons; a cookie keeps the choice across pages.
-pub fn RailToggle(ctx: *zx.ComponentContext(struct {})) zx.Component {
+pub fn RailToggle(allocator: zx.Allocator) zx.Component {
     return (
-        <button @allocator={ctx.allocator} type="button" class="adm-nav-icon adm-rail-toggle" title="Toggle sidebar" aria-label="Toggle sidebar" onclick={ctx.bind(toggleRail)}>
-            {ui.icon(ctx.allocator, .panel_left)}
+        <button @{allocator} type="button" class="adm-nav-icon adm-rail-toggle" title="Toggle sidebar" aria-label="Toggle sidebar" onclick={toggleRail}>
+            {ui.icon(allocator, .panel_left)}
         </button>
     );
 }
 
-fn toggleRail(_: *zx.client.Event.Stateful) void {
+fn toggleRail() void {
     const web = zx.client.web;
     const doc = web.document();
     defer doc.deinit();

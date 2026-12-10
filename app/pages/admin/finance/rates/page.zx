@@ -4,11 +4,11 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
             error.FetchFailed => "err=fetch",
             error.InvalidRate, error.InvalidCurrency => "err=invalid",
             else => blk: {
-                zx.log.err("admin: finance rates failed: {any}", .{err});
+                std.log.err("admin: finance rates failed: {any}", .{err});
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.fmt("/admin/finance/rates?{s}", .{flag}));
+        return ui.redirect(ctx, try ctx.arena.print("/admin/finance/rates?{s}", .{flag}));
     }
 
     const rates = try fx.rates(ctx.arena);
@@ -44,7 +44,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
             >
                 Fiat from Frankfurter; gold from <a href="https://www.bajus.org/gold-price" target="_blank" rel="noopener">BAJUS</a>.
                 {if (fetched) |at| (
-                    <span> Last sync {format.ago(ctx.arena, now, try ctx.fmt("{d}", .{at}))}.</span>
+                    <span> Last sync {format.ago(ctx.arena, now, try ctx.arena.print("{d}", .{at}))}.</span>
                 )}
             </Header>
             <ui.FlashBanner flash={flash} />
@@ -82,7 +82,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 }
 
 fn handle(ctx: zx.PageContext) ![]const u8 {
-    const fd = ctx.request.formData();
+    const fd = ctx.request.form();
     const action = fd.get("action") orelse return error.InvalidRate;
     if (std.mem.eql(u8, action, "sync")) {
         try fx.sync(ctx.arena, ctx.io);

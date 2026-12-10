@@ -6,15 +6,15 @@ pub fn Layout(ctx: zx.LayoutContext, children: zx.Component) zx.Component {
     const title = ctx.data.get("title") orelse data.title;
     const description = ctx.data.get("description") orelse data.description;
     const robots = ctx.data.get("robots") orelse "index, follow";
-    const copyright = ctx.fmt("© {d} {s}.", .{ currentYear(ctx.io), data.author }) catch data.author;
+    const copyright = ctx.arena.print("© {d} {s}.", .{ currentYear(ctx.io), data.author }) catch data.author;
 
     const origin = siteOrigin(ctx);
     const route = if (std.mem.endsWith(u8, path, "/")) path[0 .. path.len - 1] else path;
-    const page_url = if (route.len == 0) origin else ctx.fmt("{s}{s}", .{ origin, route }) catch data.url;
+    const page_url = if (route.len == 0) origin else ctx.arena.print("{s}{s}", .{ origin, route }) catch data.url;
     const og_image_url = if (ctx.data.get("og_image")) |og_path|
-        ctx.fmt("{s}{s}", .{ origin, og_path }) catch data.og_image
+        ctx.arena.print("{s}{s}", .{ origin, og_path }) catch data.og_image
     else
-        ctx.fmt("{s}/og{s}.png", .{ origin, if (route.len == 0) "/home" else route }) catch data.og_image;
+        ctx.arena.print("{s}/og{s}.png", .{ origin, if (route.len == 0) "/home" else route }) catch data.og_image;
 
     return (
         <html @allocator={ctx.arena} lang="en">
@@ -124,7 +124,7 @@ fn currentYear(io: std.Io) u16 {
 fn siteOrigin(ctx: zx.LayoutContext) []const u8 {
     if (builtin.optimize != .debug) return data.url;
     if (ctx.request.headers.get("host")) |host| {
-        if (host.len > 0) return ctx.fmt("http://{s}", .{host}) catch data.url;
+        if (host.len > 0) return ctx.arena.print("http://{s}", .{host}) catch data.url;
     }
     return originFromUrl(ctx.request.url) orelse data.url;
 }

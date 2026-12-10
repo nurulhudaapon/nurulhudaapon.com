@@ -47,17 +47,16 @@ const Doc = struct {
 
 const Content = publishing.Content;
 
-pub fn submit(a: *zx.server.Action.Stateful) void {
-    const doc = a.state(Doc);
+pub fn submit(a: *zx.server.Action, doc: *zx.State(Doc)) void {
     var next = doc.get();
     next.notice = null;
     next.restore = null;
-    if (run(a.inner, &next)) |_| {} else |err| {
+    if (run(a, &next)) |_| {} else |err| {
         const text = switch (err) {
             error.MissingTitle => "Give the post a title first.",
             error.SlugTaken => "Another post already uses this title's URL.",
             else => blk: {
-                zx.log.err("posts: {s} failed: {any}", .{ next.slug, err });
+                std.log.err("posts: {s} failed: {any}", .{ next.slug, err });
                 break :blk "Couldn't save. Check the server logs.";
             },
         };
@@ -67,8 +66,8 @@ pub fn submit(a: *zx.server.Action.Stateful) void {
 }
 
 fn run(a: *zx.server.Action, doc: *Doc) !void {
-    const fd = a.request.multiFormData();
-    const intent = std.meta.stringToEnum(Intent, fd.getValue("intent") orelse "") orelse .save;
+    const fd = a.request.form();
+    const intent = std.meta.stringToEnum(Intent, fd.get("intent") orelse "") orelse .save;
 
     if (intent == .discard) {
         doc.restore = try publishing.discard(a.arena, a.io, doc.slug) orelse {
@@ -81,7 +80,7 @@ fn run(a: *zx.server.Action, doc: *Doc) !void {
     }
 
     var fields: publishing.Fields = .{};
-    inline for (.{ "title", "subtitle", "cover", "body" }) |name| @field(fields, name) = fd.getValue(name) orelse "";
+    inline for (.{ "title", "subtitle", "cover", "body" }) |name| @field(fields, name) = fd.get(name) orelse "";
 
     if (intent == .save) {
         doc.slug = try publishing.saveDraft(a.arena, a.io, doc.slug, fields);
@@ -90,7 +89,7 @@ fn run(a: *zx.server.Action, doc: *Doc) !void {
         return;
     }
 
-    doc.slug = try publishing.publish(a.arena, a.io, doc.slug, fields, fd.getValue("html") orelse "");
+    doc.slug = try publishing.publish(a.arena, a.io, doc.slug, fields, fd.get("html") orelse "");
     doc.published = true;
     doc.saved = .original;
     doc.notice = .{ .kind = .ok, .text = "Published. The post is live; sync from Posts to commit it to git." };
@@ -111,7 +110,7 @@ const Ui = struct {
     intent: Intent = .none,
 };
 
-pub fn PostEditor(ctx: *zx.ComponentContext(struct {
+pub fn PostEditor(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: struct {
     slug: []const u8,
     published: bool,
     saved: Saved,
@@ -119,24 +118,24 @@ pub fn PostEditor(ctx: *zx.ComponentContext(struct {
     subtitle: []const u8,
     cover: []const u8,
     body: []const u8,
-})) zx.Component {
-    // `Doc` comes before the action so the action carries it; `Ui` stays in the browser.
-    const doc_st = ctx.state(Doc, .{ .slug = ctx.props.slug, .published = ctx.props.published, .saved = ctx.props.saved });
-    const save = ctx.action(submit, .{ .on_settle = client.settled });
-    const st = ctx.state(Ui, .{
-        .subtitle = ctx.props.subtitle.len > 0,
-        .cover = ctx.props.cover,
-        .words = words(ctx.props.body),
+}) zx.Component {
+    // Only `Doc` is bound to the action; `Ui` stays in the browser.
+    const doc_st = hooks.state(Doc, .{ .slug = props.slug, .published = props.published, .saved = props.saved });
+    const save = hooks.action(submit, .{doc_st}, .{ .on_settle = client.settled });
+    const st = hooks.state(Ui, .{
+        .subtitle = props.subtitle.len > 0,
+        .cover = props.cover,
+        .words = words(props.body),
     });
-    if (comptime zx.platform.role == .client) client.attach(ctx.io, doc_st, st, ctx.props.slug, ctx.props.body);
-    const alloc = ctx.allocator;
+    if (comptime zx.platform.role == .client) client.attach(io, doc_st, st, props.slug, props.body);
+    const alloc = allocator;
     const u = st.get();
     const doc = doc_st.get();
     const busy = save.pending or u.intent != .none;
 
     return (
         <form @allocator={alloc} id="pe-form" action={save} class="pe">
-            <input type="hidden" id="pe-body" name="body" value={ctx.props.body} />
+            <input type="hidden" id="pe-body" name="body" value={props.body} />
             <input type="hidden" id="pe-html" name="html" value="" />
             <input type="hidden" id="pe-intent" name="intent" value="" />
             <input type="hidden" name="cover" value={u.cover} />
@@ -157,14 +156,14 @@ pub fn PostEditor(ctx: *zx.ComponentContext(struct {
                         <a class="adm-btn adm-btn-ghost" href={alloc.print("/blog/{s}", .{doc.slug}) catch "/blog"} target="_blank" rel="noopener">View {ui.icon(alloc, .external)}</a>
                     )}
                     {if (doc.saved == .draft) (
-                        <button type="button" class="adm-btn adm-btn-ghost" disabled={busy} onclick={ctx.bind(discardDraft)}>
+                        <button type="button" class="adm-btn adm-btn-ghost" disabled={busy} onclick={hooks.bind(discardDraft, .{})}>
                             {if (busy and u.intent == .discard) "Discarding…" else "Discard"}
                         </button>
                     )}
-                    <button type="button" class="adm-btn" disabled={busy} onclick={ctx.bind(saveDraft)}>
+                    <button type="button" class="adm-btn" disabled={busy} onclick={hooks.bind(saveDraft, .{})}>
                         {if (busy and u.intent == .save) "Saving…" else "Save draft"}
                     </button>
-                    <button type="button" class="adm-btn adm-btn-primary" disabled={busy} onclick={ctx.bind(publish)}>
+                    <button type="button" class="adm-btn adm-btn-primary" disabled={busy} onclick={hooks.bind(publish, .{})}>
                         {if (busy and u.intent == .publish) "Publishing…" else if (doc.published) "Update" else "Publish"}
                     </button>
                 </div>
@@ -178,42 +177,42 @@ pub fn PostEditor(ctx: *zx.ComponentContext(struct {
                             {if (u.cover.len == 0) (
                                 <label class="adm-btn adm-btn-ghost">
                                     {ui.icon(alloc, .image)} Cover
-                                    <input type="file" accept="image/*" hidden onchange={ctx.bind(pickCover)} />
+                                    <input type="file" accept="image/*" hidden onchange={hooks.bind(pickCover, .{})} />
                                 </label>
                             )}
                             {if (!u.subtitle) (
-                                <button type="button" class="adm-btn adm-btn-ghost" onclick={ctx.bind(showSubtitle)}>{ui.icon(alloc, .plus)} Subtitle</button>
+                                <button type="button" class="adm-btn adm-btn-ghost" onclick={hooks.bind(showSubtitle, .{})}>{ui.icon(alloc, .plus)} Subtitle</button>
                             )}
                         </div>
                         <div class="adm-card-tabs" role="tablist" aria-label="Editor">
-                            <button type="button" class="adm-card-tab" role="tab" aria-selected={if (u.mode == .rich) "true" else "false"} onclick={ctx.bind(richMode)}>Rich</button>
-                            <button type="button" class="adm-card-tab" role="tab" aria-selected={if (u.mode == .markdown) "true" else "false"} onclick={ctx.bind(markdownMode)}>Markdown</button>
+                            <button type="button" class="adm-card-tab" role="tab" aria-selected={if (u.mode == .rich) "true" else "false"} onclick={hooks.bind(richMode, .{})}>Rich</button>
+                            <button type="button" class="adm-card-tab" role="tab" aria-selected={if (u.mode == .markdown) "true" else "false"} onclick={hooks.bind(markdownMode, .{})}>Markdown</button>
                         </div>
                     </div>
 
                     {if (u.cover.len > 0) (
                         <figure class="pe-cover">
                             <img src={if (std.mem.startsWith(u8, u.cover, "images/")) alloc.print("/blog/{s}", .{u.cover}) catch u.cover else u.cover} alt="Cover" />
-                            <button type="button" class="adm-btn pe-cover-remove" onclick={ctx.bind(removeCover)}>{ui.icon(alloc, .trash)} Remove cover</button>
+                            <button type="button" class="adm-btn pe-cover-remove" onclick={hooks.bind(removeCover, .{})}>{ui.icon(alloc, .trash)} Remove cover</button>
                         </figure>
                     )}
 
-                    <textarea class="pe-title" id="pe-title" name="title" rows="1" placeholder="Title" oninput={ctx.bind(markDirty)}>{ctx.props.title}</textarea>
+                    <textarea class="pe-title" id="pe-title" name="title" rows="1" placeholder="Title" oninput={hooks.bind(markDirty, .{})}>{props.title}</textarea>
                     {if (u.subtitle) (
-                        <input class="pe-subtitle" id="pe-subtitle" name="subtitle" value={ctx.props.subtitle} placeholder="Subtitle" oninput={ctx.bind(markDirty)} />
+                        <input class="pe-subtitle" id="pe-subtitle" name="subtitle" value={props.subtitle} placeholder="Subtitle" oninput={hooks.bind(markDirty, .{})} />
                     )}
 
                     <div id="pe-rich" class={if (u.mode == .rich) "pe-body" else "pe-body pe-hidden"}></div>
                     {if (u.mode == .markdown) (
                         <div class="pe-body pe-md">
                             <div class="pe-md-tools" role="tablist" aria-label="Markdown">
-                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" role="tab" aria-selected={if (u.preview) "false" else "true"} title="Edit" onclick={ctx.bind(editSource)}>{ui.icon(alloc, .pencil)}</button>
-                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" role="tab" aria-selected={if (u.preview) "true" else "false"} title="Preview" onclick={ctx.bind(previewSource)}>{ui.icon(alloc, .eye)}</button>
+                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" role="tab" aria-selected={if (u.preview) "false" else "true"} title="Edit" onclick={hooks.bind(editSource, .{})}>{ui.icon(alloc, .pencil)}</button>
+                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" role="tab" aria-selected={if (u.preview) "true" else "false"} title="Preview" onclick={hooks.bind(previewSource, .{})}>{ui.icon(alloc, .eye)}</button>
                             </div>
                             {if (u.preview) (
                                 <article class="post-content pe-preview" @escaping={.none}>{u.preview_html}</article>
                             ) else (
-                                <textarea class="pe-source" spellcheck="true" aria-label="Markdown" oninput={ctx.bind(sourceInput)}>{u.source}</textarea>
+                                <textarea class="pe-source" spellcheck="true" aria-label="Markdown" oninput={hooks.bind(sourceInput, .{})}>{u.source}</textarea>
                             )}
                         </div>
                     )}
@@ -256,7 +255,7 @@ const client = struct {
             .placeholder = "Write your story, or press / for commands…",
             .image = image_options,
         }) catch |err| {
-            zx.log.err("editor: mount failed: {t}", .{err});
+            std.log.err("editor: mount failed: {t}", .{err});
             return;
         };
     }
@@ -312,7 +311,7 @@ const client = struct {
         if (image.alternate) |bytes| {
             const stem = image.name[0 .. std.mem.lastIndexOfScalar(u8, image.name, '.') orelse image.name.len];
             const name = std.fmt.allocPrint(a, "{s}.avif", .{stem}) catch return null;
-            _ = put(a, name, "image/avif", bytes, null) catch |err| zx.log.warn("editor: avif upload failed: {t}", .{err});
+            _ = put(a, name, "image/avif", bytes, null) catch |err| std.log.warn("editor: avif upload failed: {t}", .{err});
         }
         const src = put(a, image.name, image.mime, image.bytes, .{ .width = image.width, .height = image.height, .placeholder = image.placeholder }) catch |err| return failed(err);
         status("");
@@ -354,7 +353,7 @@ const client = struct {
             if (known.status.class() != .success or !std.mem.eql(u8, known.body, "0")) continue;
             status("Preparing images…");
             const m = measure(a, key) catch |err| {
-                zx.log.warn("editor: measuring {s} failed: {t}", .{ key, err });
+                std.log.warn("editor: measuring {s} failed: {t}", .{ key, err });
                 continue;
             };
             var headers: std.ArrayList(std.http.Header) = .empty;
@@ -374,7 +373,7 @@ const client = struct {
     }
 
     fn failed(err: anyerror) ?[]const u8 {
-        zx.log.warn("editor: upload failed: {t}", .{err});
+        std.log.warn("editor: upload failed: {t}", .{err});
         status("Image upload failed.");
         return null;
     }
@@ -474,7 +473,7 @@ const client = struct {
     }
 };
 
-fn richMode(_: *zx.client.Event.Stateful) void {
+fn richMode() void {
     const st = client.target orelse return;
     var next = st.get();
     if (next.mode == .rich) return;
@@ -484,7 +483,7 @@ fn richMode(_: *zx.client.Event.Stateful) void {
     st.set(next);
 }
 
-fn markdownMode(_: *zx.client.Event.Stateful) void {
+fn markdownMode() void {
     const st = client.target orelse return;
     var next = st.get();
     if (next.mode == .markdown) return;
@@ -493,12 +492,12 @@ fn markdownMode(_: *zx.client.Event.Stateful) void {
     st.set(next);
 }
 
-fn sourceInput(e: *zx.client.Event.Stateful) void {
+fn sourceInput(e: zx.client.Event) void {
     const value = e.value() orelse return;
     client.setBody(zx.allocator.dupe(u8, value) catch return);
 }
 
-fn editSource(_: *zx.client.Event.Stateful) void {
+fn editSource() void {
     const st = client.target orelse return;
     var next = st.get();
     next.preview = false;
@@ -506,7 +505,7 @@ fn editSource(_: *zx.client.Event.Stateful) void {
     st.set(next);
 }
 
-fn previewSource(_: *zx.client.Event.Stateful) void {
+fn previewSource() void {
     const st = client.target orelse return;
     var next = st.get();
     next.preview = true;
@@ -514,14 +513,14 @@ fn previewSource(_: *zx.client.Event.Stateful) void {
     st.set(next);
 }
 
-fn showSubtitle(_: *zx.client.Event.Stateful) void {
+fn showSubtitle() void {
     const st = client.target orelse return;
     var next = st.get();
     next.subtitle = true;
     st.set(next);
 }
 
-fn removeCover(_: *zx.client.Event.Stateful) void {
+fn removeCover() void {
     const st = client.target orelse return;
     var next = st.get();
     next.cover = "";
@@ -529,7 +528,7 @@ fn removeCover(_: *zx.client.Event.Stateful) void {
     st.set(next);
 }
 
-fn pickCover(e: *zx.client.Event.Stateful) void {
+fn pickCover(e: zx.client.Event) void {
     const input = e.native(web.Event).target() orelse return;
     defer input.deinit();
     const files = input.as(web.HTMLInputElement).files() orelse return;
@@ -566,21 +565,21 @@ fn coverEdited(_: ?*anyopaque, result: ?Editor.ImageTools.Result) void {
     st.set(next);
 }
 
-fn markDirty(_: *zx.client.Event.Stateful) void {
+fn markDirty() void {
     client.dirty();
 }
 
-fn saveDraft(_: *zx.client.Event.Stateful) void {
+fn saveDraft() void {
     _ = client.current();
     client.send(.save);
 }
 
-fn discardDraft(_: *zx.client.Event.Stateful) void {
+fn discardDraft() void {
     client.send(.discard);
 }
 
 // Rendered in the browser's worker so publishing doesn't render on the server.
-fn publish(_: *zx.client.Event.Stateful) void {
+fn publish() void {
     var arena: std.heap.ArenaAllocator = .init(zx.allocator);
     defer arena.deinit();
     const md = client.current();
@@ -588,7 +587,7 @@ fn publish(_: *zx.client.Event.Stateful) void {
     client.backfill(std.fmt.allocPrint(arena.allocator(), "{s}\n{s}", .{ cover, md }) catch md);
     client.status("Rendering…");
     const rendered = renderer.render(arena.allocator(), md) catch |err| {
-        zx.log.warn("editor: render failed: {t}", .{err});
+        std.log.warn("editor: render failed: {t}", .{err});
         return client.status("Couldn't render the post.");
     };
     client.setField("pe-html", rendered.html);

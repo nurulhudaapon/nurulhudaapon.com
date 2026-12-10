@@ -1,5 +1,5 @@
 pub fn Page(ctx: zx.PageContext) !zx.Component {
-    finance.history.record() catch |err| zx.log.warn("admin: finance history snapshot failed: {any}", .{err});
+    finance.history.record() catch |err| std.log.warn("admin: finance history snapshot failed: {any}", .{err});
     const ibkr = credentials.IbkrForm.load(ctx.arena);
     const flash = ui.flashFrom(ctx.request.query, &.{
         .{ "synced_no_cash", messages.synced_no_cash },
@@ -45,6 +45,7 @@ pub const options: zx.PageOptions = .{
     .rendering = .streamed,
 };
 
+const std = @import("std");
 const zx = @import("zx");
 const ui = @import("../ui.zx");
 const credentials = @import("../../../db/credentials.zig");

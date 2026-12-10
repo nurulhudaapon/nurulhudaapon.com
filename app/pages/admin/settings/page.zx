@@ -4,18 +4,18 @@ pub fn Page(ctx: zx.PageContext, _: void, owner: ?Auth.Account) !zx.Component {
             error.InvalidUrl => "err=bad_url",
             error.InvalidTtl => "err=bad_ttl",
             else => blk: {
-                zx.log.err("admin: saving settings failed: {any}", .{err});
+                std.log.err("admin: saving settings failed: {any}", .{err});
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.fmt("/admin/settings?{s}", .{flag}));
+        return ui.redirect(ctx, try ctx.arena.print("/admin/settings?{s}", .{flag}));
     }
 
     const caldav = credentials.CaldavForm.load(ctx.arena);
     const ibkr = credentials.IbkrForm.load(ctx.arena);
     const github_set = credentials.githubTokenSet(ctx.arena);
     const mcp_set = credentials.mcpTokenSet(ctx.arena);
-    const mcp_ttl_days = try ctx.fmt("{d}", .{credentials.mcpTokenTtlDays(ctx.arena)});
+    const mcp_ttl_days = try ctx.arena.print("{d}", .{credentials.mcpTokenTtlDays(ctx.arena)});
     const keys = try passkeyRows(ctx.arena, if (owner) |o| try (try adapter.of(ctx)).passkeys(ctx.arena, o) else &.{});
     const flash = ui.flashFrom(ctx.request.query, &.{
         .{ "saved", "Credentials saved. They’re stored in the database and used on the next request." },
@@ -195,7 +195,7 @@ fn passkeyRows(arena: std.mem.Allocator, keys: []const Auth.Passkey) ![]const Pa
 }
 
 fn save(ctx: zx.PageContext) ![]const u8 {
-    const fd = ctx.request.formData();
+    const fd = ctx.request.form();
     const ttl = field(fd, "mcp_token_ttl_days");
     const cleared = try credentials.update(ctx.arena, .{
         .ibkr_flex_token = secret(fd, "ibkr_flex_token", "clear_ibkr_token"),

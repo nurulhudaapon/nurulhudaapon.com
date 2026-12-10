@@ -11,7 +11,7 @@ pub fn fetch(arena: std.mem.Allocator, io: std.Io) ![]const u8 {
     if (try kv.get(arena, color_key)) |cached| {
         // Drop UTF-8-mangled or otherwise invalid entries and refetch.
         if (mime(cached) != null) return cached;
-        zx.log.warn("avatar: ignoring invalid cached image ({d} bytes)", .{cached.len});
+        std.log.warn("avatar: ignoring invalid cached image ({d} bytes)", .{cached.len});
         kv.delete(color_key) catch {};
     }
 
@@ -27,11 +27,11 @@ pub fn fetch(arena: std.mem.Allocator, io: std.Io) ![]const u8 {
     });
     defer response.deinit(arena);
     if (response.status.class() != .success) {
-        zx.log.warn("avatar: fetch failed status={d}", .{@backingInt(response.status)});
+        std.log.warn("avatar: fetch failed status={d}", .{@backingInt(response.status)});
         return error.NetworkError;
     }
     if (mime(response.body) == null) {
-        zx.log.warn("avatar: fetch returned non-image body ({d} bytes)", .{response.body.len});
+        std.log.warn("avatar: fetch returned non-image body ({d} bytes)", .{response.body.len});
         return error.InvalidResponse;
     }
 
@@ -51,13 +51,13 @@ pub fn gray(arena: std.mem.Allocator, io: std.Io) ![]const u8 {
     const kv = zx.kv.scoped(.avatar);
     if (try kv.get(arena, gray_key)) |cached| {
         if (mime(cached) == .png) return cached;
-        zx.log.warn("avatar: ignoring invalid cached gray image ({d} bytes)", .{cached.len});
+        std.log.warn("avatar: ignoring invalid cached gray image ({d} bytes)", .{cached.len});
         kv.delete(gray_key) catch {};
     }
 
     const color = try fetch(arena, io);
     const out = grayscale(arena, color) catch |err| {
-        zx.log.warn("avatar: grayscale failed ({s}), using color png", .{@errorName(err)});
+        std.log.warn("avatar: grayscale failed ({s}), using color png", .{@errorName(err)});
         return toPng(arena, color);
     };
     try kv.put(gray_key, out, .{});

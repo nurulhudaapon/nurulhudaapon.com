@@ -7,7 +7,7 @@ pub fn PUT(ctx: zx.RouteContext) !void {
             ctx.response.setStatus(.bad_request);
             return ctx.response.text("Expected an image of at most 10 MB.");
         }
-        zx.log.err("posts: image upload for {s} failed: {any}", .{ slug, err });
+        std.log.err("posts: image upload for {s} failed: {any}", .{ slug, err });
         ctx.response.setStatus(.bad_gateway);
         return ctx.response.text("Couldn't store the image.");
     };
@@ -28,7 +28,7 @@ pub fn POST(ctx: zx.RouteContext) !void {
     const i = info(ctx) orelse return ctx.response.setStatus(.bad_request);
     if (!std.mem.startsWith(u8, src, "images/")) return ctx.response.setStatus(.bad_request);
     store.setImageInfo(ctx.arena, src, i) catch |err| {
-        zx.log.warn("posts: recording {s} failed: {any}", .{ src, err });
+        std.log.warn("posts: recording {s} failed: {any}", .{ src, err });
         return ctx.response.setStatus(if (err == error.NotFound) .not_found else .bad_gateway);
     };
     ctx.response.setStatus(.no_content);

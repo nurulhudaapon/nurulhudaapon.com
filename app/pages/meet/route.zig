@@ -13,7 +13,7 @@ pub fn GET(ctx: zx.RouteContext) !void {
     _ = zx.db.run(
         \\INSERT INTO meet_joins (booking_id, user_agent) VALUES (?1, ?2)
     , .{ id, ctx.request.headers.get("user-agent") orelse "" }) catch |err|
-        zx.log.warn("meet: failed to record join for {s}: {any}", .{ id, err });
+        std.log.warn("meet: failed to record join for {s}: {any}", .{ id, err });
 
     ctx.response.headers.append("Cache-Control", "no-store");
     ctx.response.redirect(url, .found);
@@ -22,3 +22,4 @@ pub fn GET(ctx: zx.RouteContext) !void {
 pub const options: zx.RouteOptions = .{ .rendering = .request };
 
 const zx = @import("zx");
+const std = @import("std");

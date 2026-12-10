@@ -59,7 +59,7 @@ pub const Archive = struct {
             try archive.files.put(allocator, key, value);
         }
 
-        zx.log.debug("git: loaded {s} files={d}", .{ dir_path, archive.files.count() });
+        std.log.debug("git: loaded {s} files={d}", .{ dir_path, archive.files.count() });
         return archive;
     }
 
@@ -92,7 +92,7 @@ pub const Archive = struct {
             try archive.files.put(allocator, try allocator.dupe(u8, path), try allocator.dupe(u8, scratch.written()));
         }
 
-        zx.log.debug("git: extracted tarball files={d}", .{archive.files.count()});
+        std.log.debug("git: extracted tarball files={d}", .{archive.files.count()});
         return archive;
     }
 };
@@ -181,7 +181,7 @@ const Remote = struct {
         }
 
         const head = r.tip() catch |err| blk: {
-            zx.log.warn("git: tip check failed: {any}", .{err});
+            std.log.warn("git: tip check failed: {any}", .{err});
             break :blk null;
         };
         const cached_head = try r.kv.get(r.arena, sha_key);
@@ -190,10 +190,10 @@ const Remote = struct {
             if (Archive.decode(r.arena, cached.?)) |a| {
                 r.kv.put(fresh_key, "1", .{ .ttl = freshness_ttl }) catch {};
                 return a;
-            } else |err| zx.log.warn("git: invalid cache entry: {any}", .{err});
+            } else |err| std.log.warn("git: invalid cache entry: {any}", .{err});
         }
 
-        zx.log.info("git: rebuilding from tarball (tip {s})", .{head orelse "unknown"});
+        std.log.info("git: rebuilding from tarball (tip {s})", .{head orelse "unknown"});
         const gz = try r.get(try r.tarballUrl(), "*/*");
         defer r.arena.free(gz);
         const a = try Archive.fromTarball(r.arena, gz);
@@ -300,7 +300,7 @@ const Remote = struct {
         defer response.deinit(r.arena);
 
         if (response.status.class() != .success) {
-            zx.log.warn("git: {t} {s} returned {d}", .{ method, url, @backingInt(response.status) });
+            std.log.warn("git: {t} {s} returned {d}", .{ method, url, @backingInt(response.status) });
             if (response.status == .not_found) return error.RepositoryNotFound;
             return error.NetworkError;
         }

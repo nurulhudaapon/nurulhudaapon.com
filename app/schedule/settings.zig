@@ -15,7 +15,7 @@ pub fn load(arena: std.mem.Allocator) Rules {
     const rows = zx.db.rows(arena, struct { key: []const u8, val: []const u8 },
         \\SELECT key, val FROM settings WHERE key LIKE 'schedule_%'
     , .{}) catch |err| {
-        zx.log.warn("schedule: failed to load settings: {any}", .{err});
+        std.log.warn("schedule: failed to load settings: {any}", .{err});
         return rules;
     };
     for (rows) |row| {

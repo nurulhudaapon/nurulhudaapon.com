@@ -3,11 +3,11 @@ const Counts = struct {
     forks: u32 = 0,
 };
 
-pub fn RepoStats(ctx: *zx.ComponentContext(struct { repo: []const u8, stars: u32, forks: u32 })) zx.Component {
-    const counts = ctx.state(Counts, .{ .stars = ctx.props.stars, .forks = ctx.props.forks });
-    if (comptime zx.platform.role == .client) feed.watch(ctx.io, ctx.props.repo, counts);
+pub fn RepoStats(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: struct { repo: []const u8, stars: u32, forks: u32 }) zx.Component {
+    const counts = hooks.state(Counts, .{ .stars = props.stars, .forks = props.forks });
+    if (comptime zx.platform.role == .client) feed.watch(io, props.repo, counts);
 
-    const alloc = ctx.allocator;
+    const alloc = allocator;
     const c = counts.get();
     return (
         <span @allocator={alloc} class="stats">
@@ -23,20 +23,20 @@ pub fn RepoStats(ctx: *zx.ComponentContext(struct { repo: []const u8, stars: u32
     );
 }
 
-pub fn TotalStat(ctx: *zx.ComponentContext(struct { metric: enum { stars, forks }, value: u32 })) zx.Component {
-    const initial: Counts = switch (ctx.props.metric) {
-        .stars => .{ .stars = ctx.props.value },
-        .forks => .{ .forks = ctx.props.value },
+pub fn TotalStat(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: struct { metric: enum { stars, forks }, value: u32 }) zx.Component {
+    const initial: Counts = switch (props.metric) {
+        .stars => .{ .stars = props.value },
+        .forks => .{ .forks = props.value },
     };
-    const counts = ctx.state(Counts, initial);
-    if (comptime zx.platform.role == .client) feed.watch(ctx.io, "", counts);
+    const counts = hooks.state(Counts, initial);
+    if (comptime zx.platform.role == .client) feed.watch(io, "", counts);
 
     const c = counts.get();
-    const value = switch (ctx.props.metric) {
+    const value = switch (props.metric) {
         .stars => c.stars,
         .forks => c.forks,
     };
-    return (<span @allocator={ctx.allocator}>{github.compact(ctx.allocator, value)}</span>);
+    return (<span @{allocator}>{github.compact(allocator, value)}</span>);
 }
 
 const feed = struct {

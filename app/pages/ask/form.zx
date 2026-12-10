@@ -28,13 +28,13 @@ const AskInput = struct {
     website: []const u8,
 };
 
-pub fn AskForm(ctx: *zx.ComponentContext(Props)) zx.Component {
-    const form = ctx.state(FormState, .{ .n = ctx.props.proof });
-    const submit_action = ctx.action(submit, .{});
+pub fn AskForm(allocator: zx.Allocator, hooks: *zx.Hooks, props: Props) zx.Component {
+    const form = hooks.state(FormState, .{ .n = props.proof });
+    const submit_action = hooks.action(submit, .{form}, .{});
     const pending = submit_action.pending;
-    const alloc = ctx.allocator;
+    const alloc = allocator;
     const state = form.get();
-    const questions = newestFirst(alloc, state.asked, ctx.props.questions);
+    const questions = newestFirst(alloc, state.asked, props.questions);
     const status_class = switch (state.tone) {
         .none => "ask-status",
         .ok => "ask-status ask-status-ok",
@@ -117,12 +117,11 @@ fn QuestionCard(allocator: zx.Allocator, props: struct { q: db.Question }) zx.Co
 
 const max_question_len = 1000;
 
-pub fn submit(a: *zx.server.Action.Stateful) void {
-    const form = a.state(FormState);
-    const input = a.data(AskInput);
-    const arena = a.inner.arena;
+pub fn submit(a: *zx.server.Action, form: *zx.State(FormState)) void {
+    const input = a.form(AskInput);
+    const arena = a.arena;
     const prev = form.get();
-    const now = std.Io.Timestamp.now(a.inner.io, .real).toSeconds();
+    const now = std.Io.Timestamp.now(a.io, .real).toSeconds();
 
     var thanks = prev.with(.ok, "Thanks! Your question was sent.");
     thanks.form_key +%= 1;
@@ -133,14 +132,14 @@ pub fn submit(a: *zx.server.Action.Stateful) void {
 
     // Bots get a plain "thanks" so they can't tell what tripped. The cookie is set
     // on render, so a request without one never loaded the form.
-    const visitor_id = visitorCookie(a.inner.request) orelse return form.set(thanks);
+    const visitor_id = visitorCookie(a.request) orelse return form.set(thanks);
     if (input.website.len > 0) return form.set(thanks);
     if (!spam.validProof(visitor_id, prev.n, now))
         return form.set(prev.with(.err, "This page has expired. Please refresh and ask again."));
 
-    const ip_hash = spam.ipHash(arena, a.inner.request.headers.get("cf-connecting-ip"));
+    const ip_hash = spam.ipHash(arena, a.request.headers.get("cf-connecting-ip"));
     const verdict = db.gate(arena, visitor_id, ip_hash, question) catch |err| blk: {
-        zx.log.err("Failed to check question limits: {any}", .{err});
+        std.log.err("Failed to check question limits: {any}", .{err});
         break :blk .ok;
     };
     switch (verdict) {
@@ -149,19 +148,19 @@ pub fn submit(a: *zx.server.Action.Stateful) void {
         .duplicate => return form.set(prev.with(.err, "This question has already been asked.")),
     }
 
-    const ua = a.inner.request.headers.get("user-agent") orelse "unknown";
-    const visitor_json = a.fmt("{{\"userAgent\":\"{s}\"}}", .{ua}) catch "{}";
+    const ua = a.request.headers.get("user-agent") orelse "unknown";
+    const visitor_json = arena.print("{{\"userAgent\":\"{s}\"}}", .{ua}) catch "{}";
     const id = db.insert(question, visitor_id, visitor_json, ip_hash) catch |err| {
-        zx.log.err("Failed to insert question: {any}", .{err});
+        std.log.err("Failed to insert question: {any}", .{err});
         return form.set(prev.with(.err, "Something went wrong. Please try again."));
     };
 
     const asked = arena.alloc(db.Question, prev.asked.len + 1) catch return form.set(thanks);
     asked[0] = .{
         .id = id,
-        .question = a.fmt("{s}", .{question}) catch question,
+        .question = arena.print("{s}", .{question}) catch question,
         .visitor_id = visitor_id,
-        .created_at = a.fmt("{d}", .{now}) catch "",
+        .created_at = arena.print("{d}", .{now}) catch "",
     };
     @memcpy(asked[1..], prev.asked);
     thanks.asked = asked;

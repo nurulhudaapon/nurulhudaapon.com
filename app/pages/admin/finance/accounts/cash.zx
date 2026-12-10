@@ -39,14 +39,14 @@ fn isCash(a: finance.accounts.Account) bool {
     return std.mem.eql(u8, a.account_type, "cash") or std.ascii.eqlIgnoreCase(a.asset_class, "Cash");
 }
 
-pub fn CashBalances(ctx: *zx.ComponentContext(struct { rows: []const Row })) zx.Component {
-    const card = ctx.state(State, .{ .rows = ctx.props.rows });
+pub fn CashBalances(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: struct { rows: []const Row }) zx.Component {
+    const card = hooks.state(State, .{ .rows = props.rows });
     if (comptime zx.platform.role == .client) {
         reload.target = card;
-        reload.io = ctx.io;
+        reload.io = io;
     }
-    const save = ctx.action(saveBalances, .{ .on_settle = reload.schedule });
-    const alloc = ctx.allocator;
+    const save = hooks.action(saveBalances, .{card}, .{ .on_settle = reload.schedule });
+    const alloc = allocator;
     const state = card.get();
     const busy = save.pending or state.reload;
 
@@ -121,10 +121,9 @@ fn inputName(arena: zx.Allocator, id: i64) []const u8 {
 
 // Blank inputs are left alone; the rest save independently so one bad value
 // doesn't block the others.
-pub fn saveBalances(a: *zx.server.Action.Stateful) void {
-    const card = a.state(State);
-    const arena = a.inner.arena;
-    const fd = a.inner.request.multiFormData();
+pub fn saveBalances(a: *zx.server.Action, card: *zx.State(State)) void {
+    const arena = a.arena;
+    const fd = a.request.form();
     const current = card.get();
 
     const next_rows = arena.alloc(Row, current.rows.len) catch return;
@@ -133,7 +132,7 @@ pub fn saveBalances(a: *zx.server.Action.Stateful) void {
     for (current.rows, next_rows) |r, *out| {
         out.* = r;
         out.err = "";
-        const raw = std.mem.trim(u8, fd.getValue(inputName(arena, r.id)) orelse "", " \t\r\n");
+        const raw = std.mem.trim(u8, fd.get(inputName(arena, r.id)) orelse "", " \t\r\n");
         if (raw.len == 0) continue;
         out.balance = raw;
         const balance = std.fmt.parseFloat(f64, raw) catch {
@@ -141,12 +140,12 @@ pub fn saveBalances(a: *zx.server.Action.Stateful) void {
             failed += 1;
             continue;
         };
-        finance.accounts.updateBalance(arena, a.inner.io, r.id, balance) catch |err| {
+        finance.accounts.updateBalance(arena, a.io, r.id, balance) catch |err| {
             out.err = switch (err) {
                 error.InvalidAmount => "Enter a balance of zero or more.",
                 error.AccountMissing => "Account is gone or no longer manual.",
                 else => blk: {
-                    zx.log.err("admin: bulk cash update failed for {d}: {any}", .{ r.id, err });
+                    std.log.err("admin: bulk cash update failed for {d}: {any}", .{ r.id, err });
                     break :blk "Couldn't save. Check the server logs.";
                 },
             };
@@ -160,7 +159,7 @@ pub fn saveBalances(a: *zx.server.Action.Stateful) void {
 
     card.set(.{
         .rows = next_rows,
-        .err = if (failed == 0) "" else a.fmt("{d} saved, {d} need a fix.", .{ saved, failed }) catch "",
+        .err = if (failed == 0) "" else arena.print("{d} saved, {d} need a fix.", .{ saved, failed }) catch "",
         .reload = failed == 0 and saved > 0,
     });
 }

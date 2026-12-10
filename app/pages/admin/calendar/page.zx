@@ -6,7 +6,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     var sync_failed = false;
     if (!calendars.hasIcloud(ctx.arena) and (caldav.credentials(ctx.arena) catch null) != null) {
         calendars.syncIcloud(ctx.arena, ctx.io) catch |err| {
-            zx.log.warn("admin: iCloud calendar sync failed: {any}", .{err});
+            std.log.warn("admin: iCloud calendar sync failed: {any}", .{err});
             sync_failed = true;
         };
     }
@@ -21,15 +21,15 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
-pub fn WeekView(ctx: *zx.ComponentContext(struct { initial: WeekState })) zx.Component {
-    const cal = ctx.state(WeekState, ctx.props.initial);
-    const alloc = ctx.allocator;
+pub fn WeekView(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: struct { initial: WeekState }) zx.Component {
+    const cal = hooks.state(WeekState, props.initial);
+    const alloc = allocator;
     const state = cal.get();
     const v = state.view;
     const syncing = state.sync != .idle;
     if (comptime zx.platform.role == .client) {
         syncUrl(state.href);
-        background.run(ctx.io, cal, state);
+        background.run(io, cal, state);
     }
     const flash: ?ui.Flash = if (state.err.len > 0) .{ .kind = .err, .text = state.err } else null;
 
@@ -49,9 +49,9 @@ pub fn WeekView(ctx: *zx.ComponentContext(struct { initial: WeekState })) zx.Com
                     <section class="adm-card adm-cal-bar">
                         <div class="adm-cal-bar-row">
                             <div class="adm-cal-nav">
-                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" title="Previous week" aria-label="Previous week" onpointerdown={ctx.bind(markLoading)} onkeydown={ctx.bind(markLoadingKey)} onclick={ctx.bind(goPrev)}>{ui.icon(alloc, .arrow_left)}</button>
-                                <button type="button" class="adm-btn adm-btn-ghost" onpointerdown={ctx.bind(markLoading)} onkeydown={ctx.bind(markLoadingKey)} onclick={ctx.bind(goToday)}>Today</button>
-                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" title="Next week" aria-label="Next week" onpointerdown={ctx.bind(markLoading)} onkeydown={ctx.bind(markLoadingKey)} onclick={ctx.bind(goNext)}>{ui.icon(alloc, .chevron_right)}</button>
+                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" title="Previous week" aria-label="Previous week" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goPrev, .{cal})}>{ui.icon(alloc, .arrow_left)}</button>
+                                <button type="button" class="adm-btn adm-btn-ghost" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goToday, .{cal})}>Today</button>
+                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" title="Next week" aria-label="Next week" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goNext, .{cal})}>{ui.icon(alloc, .chevron_right)}</button>
                                 <span
                                     class={if (syncing) "adm-cal-range adm-cal-syncing" else "adm-cal-range"}
                                     title={alloc.print("{s} ({s}){s}", .{ slots.config.timezone, slots.config.timezone_label, if (syncing) " · updating from your calendars" else "" }) catch ""}
@@ -73,7 +73,7 @@ pub fn WeekView(ctx: *zx.ComponentContext(struct { initial: WeekState })) zx.Com
                                 </span>
                             </div>
                             <div class="adm-cal-tools">
-                                <button type="button" class={if (syncing) "adm-btn adm-btn-ghost adm-btn-icon adm-btn-busy" else "adm-btn adm-btn-ghost adm-btn-icon"} title="Reload events from your calendars" aria-label="Refresh" aria-busy={if (syncing) "true" else "false"} onclick={ctx.bind(refresh)}>{ui.icon(alloc, .refresh)}</button>
+                                <button type="button" class={if (syncing) "adm-btn adm-btn-ghost adm-btn-icon adm-btn-busy" else "adm-btn adm-btn-ghost adm-btn-icon"} title="Reload events from your calendars" aria-label="Refresh" aria-busy={if (syncing) "true" else "false"} onclick={hooks.bind(refresh, .{cal})}>{ui.icon(alloc, .refresh)}</button>
                                 <a class="adm-btn adm-btn-ghost adm-btn-icon" href="/admin/calendar/sources" title="Calendars" aria-label="Calendars">{ui.icon(alloc, .settings)}</a>
                                 <button
                                     type="button"
@@ -81,9 +81,9 @@ pub fn WeekView(ctx: *zx.ComponentContext(struct { initial: WeekState })) zx.Com
                                     title={if (state.alloc_open) "Hide time allocation" else "Show time allocation"}
                                     aria-label="Time allocation"
                                     aria-expanded={if (state.alloc_open) "true" else "false"}
-                                    onpointerdown={ctx.bind(openAlloc)}
-                                    onkeydown={ctx.bind(openAllocKey)}
-                                    onclick={ctx.bind(toggleAlloc)}
+                                    onpointerdown={hooks.bind(openAlloc, .{cal})}
+                                    onkeydown={hooks.bind(openAllocKey, .{cal})}
+                                    onclick={hooks.bind(toggleAlloc, .{cal})}
                                 >{ui.icon(alloc, .chevron_right)}</button>
                             </div>
                         </div>
@@ -176,19 +176,17 @@ fn DayColumn(allocator: zx.Allocator, props: struct { day: view.Day }) zx.Compon
 
 // Dims the grid until the server event lands. Disabling the button here
 // instead would swallow its click.
-fn markLoading(e: *zx.client.Event.Stateful) void {
-    const cal = e.state(WeekState);
+fn markLoading(cal: *zx.State(WeekState)) void {
     var next = cal.get();
     next.loading = true;
     cal.set(next);
 }
 
-fn markLoadingKey(e: *zx.client.Event.Stateful) void {
-    if (isActivation(e)) markLoading(e);
+fn markLoadingKey(e: zx.client.Event, cal: *zx.State(WeekState)) void {
+    if (isActivation(e)) markLoading(cal);
 }
 
-fn openAlloc(e: *zx.client.Event.Stateful) void {
-    const cal = e.state(WeekState);
+fn openAlloc(cal: *zx.State(WeekState)) void {
     var next = cal.get();
     if (next.alloc_open) return;
     next.alloc_open = true;
@@ -196,25 +194,23 @@ fn openAlloc(e: *zx.client.Event.Stateful) void {
     cal.set(next);
 }
 
-fn openAllocKey(e: *zx.client.Event.Stateful) void {
-    if (isActivation(e)) openAlloc(e);
+fn openAllocKey(e: zx.client.Event, cal: *zx.State(WeekState)) void {
+    if (isActivation(e)) openAlloc(cal);
 }
 
-fn isActivation(e: *zx.client.Event.Stateful) bool {
+fn isActivation(e: zx.client.Event) bool {
     const key = e.key() orelse return false;
     return std.mem.eql(u8, key, "Enter") or std.mem.eql(u8, key, " ");
 }
 
-fn refresh(e: *zx.client.Event.Stateful) void {
-    const cal = e.state(WeekState);
+fn refresh(cal: *zx.State(WeekState)) void {
     var next = cal.get();
     next.sync = .forced;
     cal.set(next);
 }
 
 // Loads the rows when `openAlloc` just opened the panel, otherwise closes it.
-pub fn toggleAlloc(e: *zx.server.Event.Stateful) void {
-    const cal = e.state(WeekState);
+pub fn toggleAlloc(e: *zx.server.Event, cal: *zx.State(WeekState)) void {
     var next = cal.get();
     if (!next.alloc_loading) {
         next.alloc_open = false;
@@ -222,36 +218,34 @@ pub fn toggleAlloc(e: *zx.server.Event.Stateful) void {
         return cal.set(next);
     }
     next.alloc_loading = false;
-    next.alloc = view.allocation(e.inner.arena, timestamp(e), next.start) catch |err| blk: {
-        zx.log.err("admin: loading time allocation failed: {any}", .{err});
+    next.alloc = view.allocation(e.arena, timestamp(e), next.start) catch |err| blk: {
+        std.log.err("admin: loading time allocation failed: {any}", .{err});
         break :blk &.{};
     };
     cal.set(next);
 }
 
-pub fn goPrev(e: *zx.server.Event.Stateful) void {
-    step(e, -1);
+pub fn goPrev(e: *zx.server.Event, cal: *zx.State(WeekState)) void {
+    step(e, cal, -1);
 }
 
-pub fn goNext(e: *zx.server.Event.Stateful) void {
-    step(e, 1);
+pub fn goNext(e: *zx.server.Event, cal: *zx.State(WeekState)) void {
+    step(e, cal, 1);
 }
 
-pub fn goToday(e: *zx.server.Event.Stateful) void {
+pub fn goToday(e: *zx.server.Event, cal: *zx.State(WeekState)) void {
     const now = timestamp(e);
-    const first = calendars.Prefs.load(e.inner.arena).week_start;
-    show(e, e.state(WeekState), week.start(now, first), now);
+    const first = calendars.Prefs.load(e.arena).week_start;
+    show(e, cal, week.start(now, first), now);
 }
 
-fn step(e: *zx.server.Event.Stateful, weeks: i64) void {
-    const cal = e.state(WeekState);
+fn step(e: *zx.server.Event, cal: *zx.State(WeekState), weeks: i64) void {
     show(e, cal, cal.get().start + weeks * 7 * view.day_s, timestamp(e));
 }
 
-// Takes the handle from the caller: `e.state()` hands out slots in call order.
-fn show(e: *zx.server.Event.Stateful, cal: zx.StateHandle(WeekState), start: i64, now: i64) void {
-    const next = view.load(e.inner.arena, now, start, cal.get().alloc_open) catch |err| {
-        zx.log.err("admin: loading calendar week failed: {any}", .{err});
+fn show(e: *zx.server.Event, cal: *zx.State(WeekState), start: i64, now: i64) void {
+    const next = view.load(e.arena, now, start, cal.get().alloc_open) catch |err| {
+        std.log.err("admin: loading calendar week failed: {any}", .{err});
         var cur = cal.get();
         cur.loading = false;
         cur.err = "Couldn't load that week. Try again.";
@@ -260,8 +254,8 @@ fn show(e: *zx.server.Event.Stateful, cal: zx.StateHandle(WeekState), start: i64
     cal.set(next);
 }
 
-fn timestamp(e: *zx.server.Event.Stateful) i64 {
-    return std.Io.Timestamp.now(e.inner.io, .real).toSeconds();
+fn timestamp(e: *zx.server.Event) i64 {
+    return std.Io.Timestamp.now(e.io, .real).toSeconds();
 }
 
 // Replacing rather than pushing keeps Back leaving the calendar.

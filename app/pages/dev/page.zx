@@ -4,7 +4,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 
     // Without GitHub data, hide everything derived from it rather than failing the page.
     const repos = github.Client.init(alloc, ctx.io).pinned() catch |err| blk: {
-        zx.log.warn("dev: github repos unavailable: {s}", .{@errorName(err)});
+        std.log.warn("dev: github repos unavailable: {s}", .{@errorName(err)});
         break :blk &.{};
     };
     const has_repos = repos.len > 0;

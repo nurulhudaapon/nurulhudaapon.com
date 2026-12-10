@@ -49,7 +49,7 @@ pub fn has(arena: std.mem.Allocator, cat: []const u8) bool {
 
 pub fn apply(arena: std.mem.Allocator) void {
     if (get(arena, "github_token")) |token| {
-        github.setToken(token) catch |err| zx.log.warn("credentials: github token: {any}", .{err});
+        github.setToken(token) catch |err| std.log.warn("credentials: github token: {any}", .{err});
     }
 }
 

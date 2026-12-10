@@ -48,7 +48,7 @@ fn html(arena: zx.Allocator, post: posts.Post) ![]const u8 {
     const markdown = post.content orelse return "";
     if (store.html(arena, post.slug, markdown) catch null) |cached| return cached;
     const rendered = try store.annotate(arena, try render.html(arena, markdown));
-    store.putHtml(arena, post.slug, markdown, rendered) catch |err| zx.log.warn("blog: storing {s} failed: {any}", .{ post.slug, err });
+    store.putHtml(arena, post.slug, markdown, rendered) catch |err| std.log.warn("blog: storing {s} failed: {any}", .{ post.slug, err });
     return rendered;
 }
 

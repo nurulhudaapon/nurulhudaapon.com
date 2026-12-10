@@ -1,8 +1,8 @@
 // Net worth lives in the hidable `NetWorthGlance` beside these.
-pub fn Kpis(ctx: *zx.ComponentContext(struct { loading: bool })) zx.Component {
-    const arena = ctx.allocator;
-    const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
-    const summary: ?finance.portfolio.Summary = if (ctx.props.loading) null else finance.portfolio.summary(arena) catch null;
+pub fn Kpis(allocator: zx.Allocator, io: std.Io, props: struct { loading: bool }) zx.Component {
+    const arena = allocator;
+    const now = std.Io.Timestamp.now(io, .real).toSeconds();
+    const summary: ?finance.portfolio.Summary = if (props.loading) null else finance.portfolio.summary(arena) catch null;
 
     return (
         <div @allocator={arena} class="adm-kpis-pair">

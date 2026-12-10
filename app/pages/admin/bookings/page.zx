@@ -1,16 +1,16 @@
 pub fn Page(ctx: zx.PageContext) !zx.Component {
     const filter = std.meta.stringToEnum(booking.Filter, ctx.request.query.get("filter") orelse "") orelse .upcoming;
-    const back = try ctx.fmt("/admin/bookings?filter={s}", .{@tagName(filter)});
+    const back = try ctx.arena.print("/admin/bookings?filter={s}", .{@tagName(filter)});
     if (ctx.request.method == .POST) {
         const flag = handle(ctx) catch |err| switch (err) {
             error.InvalidUrl => "err=bad_url",
             error.NotFound => "err=not_found",
             else => blk: {
-                zx.log.err("admin: booking action failed: {any}", .{err});
+                std.log.err("admin: booking action failed: {any}", .{err});
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.fmt("{s}&{s}", .{ back, flag }));
+        return ui.redirect(ctx, try ctx.arena.print("{s}&{s}", .{ back, flag }));
     }
 
     booking.syncUpcoming(ctx.arena, ctx.io);
@@ -128,7 +128,7 @@ fn BookingItem(allocator: zx.Allocator, props: struct {
 }
 
 fn handle(ctx: zx.PageContext) ![]const u8 {
-    const fd = ctx.request.formData();
+    const fd = ctx.request.form();
     const id = fd.get("id") orelse return error.NotFound;
     const action = fd.get("action") orelse "";
     if (std.mem.eql(u8, action, "cancel")) {

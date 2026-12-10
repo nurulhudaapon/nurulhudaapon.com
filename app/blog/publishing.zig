@@ -87,8 +87,8 @@ pub fn publish(arena: std.mem.Allocator, io: std.Io, slug: []const u8, fields: F
 
     if (rendered.len > 0) if (store.annotate(arena, rendered)) |annotated| {
         store.putHtml(arena, e.slug, std.mem.trim(u8, e.file.body, " \t\r\n"), annotated) catch |err|
-            zx.log.warn("posts: storing html for {s} failed: {any}", .{ e.slug, err });
-    } else |err| zx.log.warn("posts: annotating html for {s} failed: {any}", .{ e.slug, err });
+            std.log.warn("posts: storing html for {s} failed: {any}", .{ e.slug, err });
+    } else |err| std.log.warn("posts: annotating html for {s} failed: {any}", .{ e.slug, err });
     drafts().delete(e.slug) catch {};
     const pages = zx.kv.scoped(.@"page-cache");
     for ([_][]const u8{ "/blog", try std.fmt.allocPrint(arena, "/blog/{s}", .{e.slug}) }) |p| pages.delete(p) catch {};

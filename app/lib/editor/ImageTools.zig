@@ -355,7 +355,7 @@ fn compile(gpa: Allocator, gl: Gl) !web.WebGLProgram {
         if (!(gl.getShaderParameter(shader, Gl.COMPILE_STATUS).boolean() catch false)) {
             const log = gl.getShaderInfoLog(gpa, shader) catch null;
             defer if (log) |l| gpa.free(l);
-            zx.log.err("image tools: shader: {s}", .{log orelse ""});
+            std.log.err("image tools: shader: {s}", .{log orelse ""});
             return error.ShaderFailed;
         }
         gl.attachShader(program, shader);

@@ -3,11 +3,11 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
         const flag = handle(ctx) catch |err| switch (err) {
             error.InvalidYear, error.InvalidAmount, error.InvalidCurrency, error.InvalidName => "err=invalid",
             else => blk: {
-                zx.log.err("admin: zakat failed: {any}", .{err});
+                std.log.err("admin: zakat failed: {any}", .{err});
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.fmt("/admin/finance/zakat?{s}", .{flag}));
+        return ui.redirect(ctx, try ctx.arena.print("/admin/finance/zakat?{s}", .{flag}));
     }
 
     const data = try finance.portfolio.snapshot(ctx.arena);
@@ -120,7 +120,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                                         <td class="adm-hide-sm">{e.notes orelse "-"}</td>
                                         <td>
                                             <div class="adm-inline-fields" style="justify-content:flex-end">
-                                                <a class="adm-btn adm-btn-ghost" href={try ctx.fmt("/admin/finance/zakat?edit={d}", .{e.id})}>Edit</a>
+                                                <a class="adm-btn adm-btn-ghost" href={try ctx.arena.print("/admin/finance/zakat?edit={d}", .{e.id})}>Edit</a>
                                                 <form method="post" action="/admin/finance/zakat" class="adm-inline">
                                                     <input type="hidden" name="id" value={e.id} />
                                                     <button class="adm-btn adm-btn-ghost adm-btn-danger" type="submit" name="action" value="delete">Delete</button>
@@ -139,7 +139,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 }
 
 fn handle(ctx: zx.PageContext) ![]const u8 {
-    const fd = ctx.request.formData();
+    const fd = ctx.request.form();
     const action = fd.get("action") orelse return error.InvalidName;
     if (std.mem.eql(u8, action, "delete")) {
         try finance.zakat.delete(try shared.formInt(fd, "id"));
