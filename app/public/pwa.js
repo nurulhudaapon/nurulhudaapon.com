@@ -1,6 +1,5 @@
 // Service worker for the admin offline shell, plus light intent warming of /admin links.
-// Public pages rely on Speculation Rules (see layout navigation = .speculative) instead of
-// hard-caching HTML here.
+// Public pages are prefetched by the segment router (see `navigation` in pages/layout.zx).
 (() => {
     if (!("serviceWorker" in navigator)) return;
     navigator.serviceWorker.register("/sw.js");
@@ -39,8 +38,7 @@
         return url.href;
     };
 
-    // Only warm admin URLs into the SW cache (dashboard offline). Public prefetch is
-    // handled by Speculation Rules on main pages.
+    // Only warm admin URLs into the SW cache (dashboard offline).
     const warmed = new Set();
     const warm = (href) => {
         if (!href || warmed.has(href) || !isAdminHref(href)) return;
@@ -63,28 +61,4 @@
             for (const link of document.querySelectorAll("nav a[href]")) warm(target(link));
         }));
     }
-
-    // There is no browser loading bar in the app, so show one when a navigation
-    // takes more than a moment.
-    if (!standalone) return;
-    const loader = document.createElement("div");
-    loader.className = "pwa-loader";
-    loader.setAttribute("aria-hidden", "true");
-    loader.innerHTML =
-        '<svg viewBox="0 0 100 100"><circle class="pwa-loader-track" cx="50" cy="50" r="44"/>' +
-        '<circle class="pwa-loader-arc" cx="50" cy="50" r="44"/>' +
-        '<text x="50" y="50" dy="0.36em" text-anchor="middle">NH</text></svg>';
-    document.body.append(loader);
-    let pending;
-    const loading = (on) => {
-        clearTimeout(pending);
-        if (on) pending = setTimeout(() => document.documentElement.classList.add("pwa-loading"), 150);
-        else document.documentElement.classList.remove("pwa-loading");
-    };
-    document.addEventListener("click", (event) => {
-        if (event.defaultPrevented || event.button !== 0 || event.metaKey || event.ctrlKey || event.shiftKey || event.altKey) return;
-        if (target(event.target)) loading(true);
-    });
-    // Back/forward restores the page from memory with the loader still on.
-    addEventListener("pageshow", () => loading(false));
 })();

@@ -13,7 +13,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 
     const rules = settings.load(ctx.arena);
     const default_url = settings.meetingUrl(ctx.arena) orelse "";
-    const flash = ui.flashFrom(ctx.request.query, &.{
+    const flash = kit.Flash.fromQuery(ctx.request.query, &.{
         .{ "saved", "Availability saved. /schedule shows the new times right away." },
         .{ "invalid", "Those hours don't fit. Check that the day is longer than one meeting and at least one day is open." },
         .{ "bad_url", "The default meeting link must start with https:// or http://." },
@@ -22,16 +22,16 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 
     return (
         <div @allocator={ctx.arena}>
-            <ui.PageHeader title="Availability" description="When people can book you on /schedule. Busy times from your calendar are always excluded." />
-            <ui.FlashBanner flash={flash} />
-            <form method="post" action="/admin/availability" class="adm-card adm-settings">
+            <kit.PageHeader title="Availability" description="When people can book you on /schedule. Busy times from your calendar are always excluded." />
+            <kit.FlashAlert flash={flash} />
+            <form method="post" action="/admin/availability" class="kit-card adm-settings">
                 <div class="adm-settings-row">
                     <div>
-                        <p class="adm-label">Meeting length</p>
-                        <p class="adm-hint">Each booking takes one slot.</p>
+                        <p class="kit-label">Meeting length</p>
+                        <p class="kit-hint">Each booking takes one slot.</p>
                     </div>
                     <div class="adm-inline-fields">
-                        <select class="adm-select" name="slot_minutes">
+                        <select class="kit-select" name="slot_minutes">
                             {for (lengths) |m| (
                                 <option value={m} selected={m == rules.slot_minutes}>{m} minutes</option>
                             )}
@@ -41,14 +41,14 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 
                 <div class="adm-settings-row">
                     <div>
-                        <p class="adm-label">Working hours</p>
-                        <p class="adm-hint">{slots.config.timezone} ({slots.config.timezone_label}).</p>
+                        <p class="kit-label">Working hours</p>
+                        <p class="kit-hint">{slots.config.timezone} ({slots.config.timezone_label}).</p>
                     </div>
                     <div>
                         <div class="adm-inline-fields">
-                            <input class="adm-input" type="time" name="day_start" step="300" required value={settings.formatTime(ctx.arena, rules.day_start)} />
-                            <span class="adm-hint">to</span>
-                            <input class="adm-input" type="time" name="day_end" step="300" required value={settings.formatTime(ctx.arena, rules.day_end)} />
+                            <input class="kit-input" type="time" name="day_start" step="300" required value={settings.formatTime(ctx.arena, rules.day_start)} />
+                            <span class="kit-hint">to</span>
+                            <input class="kit-input" type="time" name="day_end" step="300" required value={settings.formatTime(ctx.arena, rules.day_end)} />
                         </div>
                         <div class="adm-slot-preview" aria-label="Slots per day">
                             {for (slotStarts(ctx.arena, rules)) |label| (
@@ -60,7 +60,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 
                 <div class="adm-settings-row">
                     <div>
-                        <p class="adm-label">Open days</p>
+                        <p class="kit-label">Open days</p>
                     </div>
                     <div class="adm-days">
                         {for (weekdays) |d| (
@@ -74,30 +74,30 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 
                 <div class="adm-settings-row">
                     <div>
-                        <p class="adm-label">Booking window</p>
-                        <p class="adm-hint">How far ahead people can book, and how much notice you need.</p>
+                        <p class="kit-label">Booking window</p>
+                        <p class="kit-hint">How far ahead people can book, and how much notice you need.</p>
                     </div>
                     <div class="adm-inline-fields">
-                        <input class="adm-input" type="number" name="horizon_days" min="1" max="90" required value={rules.horizon_days} />
-                        <span class="adm-hint">days ahead, at least</span>
-                        <input class="adm-input" type="number" name="min_notice_hours" min="0" max="336" required value={rules.min_notice_hours} />
-                        <span class="adm-hint">hours notice</span>
+                        <input class="kit-input" type="number" name="horizon_days" min="1" max="90" required value={rules.horizon_days} />
+                        <span class="kit-hint">days ahead, at least</span>
+                        <input class="kit-input" type="number" name="min_notice_hours" min="0" max="336" required value={rules.min_notice_hours} />
+                        <span class="kit-hint">hours notice</span>
                     </div>
                 </div>
 
                 <div class="adm-settings-row">
                     <div>
-                        <p class="adm-label">Default meeting link</p>
-                        <p class="adm-hint">Where /meet sends people unless a booking has its own link.</p>
+                        <p class="kit-label">Default meeting link</p>
+                        <p class="kit-hint">Where /meet sends people unless a booking has its own link.</p>
                     </div>
-                    <div class="adm-field">
-                        <input class="adm-input" type="url" name="meeting_url" value={default_url} placeholder="https://meet.google.com/…" />
+                    <div class="kit-field">
+                        <input class="kit-input" type="url" name="meeting_url" value={default_url} placeholder="https://meet.google.com/…" />
                     </div>
                 </div>
 
                 <div class="adm-settings-foot">
-                    <a class="adm-btn adm-btn-ghost" href="/admin/availability">Discard</a>
-                    <button class="adm-btn adm-btn-primary" type="submit">Save changes</button>
+                    <kit.Button variant={.ghost} href="/admin/availability">Discard</kit.Button>
+                    <kit.Button variant={.primary} type={.submit}>Save changes</kit.Button>
                 </div>
             </form>
         </div>
@@ -149,6 +149,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../ui.zx");
 const slots = @import("../../../schedule.zig").slots;
 const settings = @import("../../../schedule.zig").settings;

@@ -24,7 +24,7 @@ pub fn image(arena: std.mem.Allocator, io: std.Io, rel: []const u8, avif: bool) 
         else => return err,
     };
     const mime = mimeOf(rel);
-    zx.bucket.put(key, bytes, .{ .content_type = mime, .cache_control = immutable }) catch |err|
+    zx.bucket.put(arena, key, bytes, .{ .content_type = mime, .cache_control = immutable }) catch |err|
         std.log.warn("blog.store: backfill {s} failed: {any}", .{ key, err });
     return .{ .bytes = bytes, .mime = mime };
 }
@@ -38,7 +38,7 @@ pub fn stageImage(arena: std.mem.Allocator, slug: []const u8, name: []const u8, 
     var meta: std.ArrayList(zx.Bucket.Header) = .empty;
     try meta.append(arena, staged);
     if (info) |i| try appendInfo(arena, &meta, i);
-    try zx.bucket.put(key, bytes, .{ .content_type = mimeOf(rel), .cache_control = immutable, .metadata = meta.items });
+    try zx.bucket.put(arena, key, bytes, .{ .content_type = mimeOf(rel), .cache_control = immutable, .metadata = meta.items });
     return key;
 }
 
@@ -54,7 +54,7 @@ pub fn setImageInfo(arena: std.mem.Allocator, key: []const u8, info: Info) !void
     var meta: std.ArrayList(zx.Bucket.Header) = .empty;
     for (obj.meta.metadata) |h| if (!isInfo(h.name)) try meta.append(arena, h);
     try appendInfo(arena, &meta, info);
-    try zx.bucket.put(key, obj.body, .{ .content_type = obj.meta.content_type orelse mimeOf(key), .cache_control = immutable, .metadata = meta.items });
+    try zx.bucket.put(arena, key, obj.body, .{ .content_type = obj.meta.content_type orelse mimeOf(key), .cache_control = immutable, .metadata = meta.items });
 }
 
 pub const Staged = struct { file: git.Repository.File, metadata: []const zx.Bucket.Header };
@@ -94,7 +94,7 @@ pub fn unstage(arena: std.mem.Allocator, files: []const Staged) void {
     for (files) |f| {
         var meta: std.ArrayList(zx.Bucket.Header) = .empty;
         for (f.metadata) |h| if (!std.mem.eql(u8, h.name, staged.name)) meta.append(arena, h) catch {};
-        zx.bucket.put(f.file.path, f.file.content, .{ .content_type = mimeOf(f.file.path), .cache_control = immutable, .metadata = meta.items }) catch |err|
+        zx.bucket.put(arena, f.file.path, f.file.content, .{ .content_type = mimeOf(f.file.path), .cache_control = immutable, .metadata = meta.items }) catch |err|
             std.log.warn("blog.store: unstaging {s} failed: {any}", .{ f.file.path, err });
     }
 }
@@ -107,7 +107,7 @@ const pending_prefix = "pending/";
 pub fn putPending(path: []const u8, content: []const u8) !void {
     var buf: [512]u8 = undefined;
     const key = std.fmt.bufPrint(&buf, pending_prefix ++ "{s}", .{path}) catch return error.InvalidPath;
-    try zx.bucket.put(key, content, .{ .content_type = "text/markdown; charset=utf-8" });
+    try zx.bucket.put(zx.allocator, key, content, .{ .content_type = "text/markdown; charset=utf-8" });
 }
 
 /// Published post files the repository doesn't have yet.
@@ -152,7 +152,7 @@ pub fn synced(arena: std.mem.Allocator, c: Changes) void {
     unstage(arena, c.images);
     for (c.posts) |p| {
         const key = arena.print(pending_prefix ++ "{s}", .{p.path}) catch continue;
-        zx.bucket.delete(key) catch |err| std.log.warn("blog.store: clearing {s} failed: {any}", .{ key, err });
+        zx.bucket.delete(arena, key) catch |err| std.log.warn("blog.store: clearing {s} failed: {any}", .{ key, err });
     }
 }
 
@@ -192,7 +192,7 @@ pub fn html(arena: std.mem.Allocator, slug: []const u8, markdown: []const u8) !?
 }
 
 pub fn putHtml(arena: std.mem.Allocator, slug: []const u8, markdown: []const u8, rendered: []const u8) !void {
-    try zx.bucket.put(try htmlKey(arena, slug), rendered, .{
+    try zx.bucket.put(arena, try htmlKey(arena, slug), rendered, .{
         .content_type = "text/html; charset=utf-8",
         .metadata = &.{.{ .name = "source", .value = try hash(arena, markdown) }},
     });

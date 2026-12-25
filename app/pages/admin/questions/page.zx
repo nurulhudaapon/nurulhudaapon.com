@@ -11,8 +11,8 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
     const questions = try db.list(ctx.arena, filter);
-    const tabs = try ui.filterTabs(ctx.arena, "/admin/questions", filter, db.counts(ctx.arena));
-    const flash = ui.flashFrom(ctx.request.query, &.{
+    const tabs = try kit.tabs.fromEnum(ctx.arena, "/admin/questions?filter=", filter, db.counts(ctx.arena));
+    const flash = kit.Flash.fromQuery(ctx.request.query, &.{
         .{ "answered", "Answer saved. The asker will see it next time they visit /ask." },
         .{ "deleted", "Question deleted." },
         .{ "empty", "Write an answer before saving." },
@@ -21,15 +21,15 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 
     return (
         <div @allocator={ctx.arena}>
-            <ui.PageHeader title="Questions" description="Anonymous questions from /ask. Answers show up for the asker on their next visit." />
-            <ui.FlashBanner flash={flash} />
-            <ui.Tabs tabs={tabs} />
+            <kit.PageHeader title="Questions" description="Anonymous questions from /ask. Answers show up for the asker on their next visit." />
+            <kit.FlashAlert flash={flash} />
+            <kit.Tabs tabs={tabs} />
             {if (questions.len == 0) (
-                <div class="adm-card">
-                    <ui.Empty text={emptyText(filter)} />
+                <div class="kit-card">
+                    <kit.Empty text={emptyText(filter)} />
                 </div>
             ) else (
-                <div class="adm-card adm-list">
+                <div class="kit-card adm-list">
                     {for (questions) |q| (
                         <QuestionItem q={q} now={now} action={back} />
                     )}
@@ -42,11 +42,11 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 fn QuestionItem(allocator: zx.Allocator, props: struct { q: db.Question, now: i64, action: []const u8 }) zx.Component {
     const q = props.q;
     const class: []const u8, const status: []const u8 = if (q.answer == null)
-        .{ "adm-badge adm-badge-accent", "Unanswered" }
+        .{ "kit-badge is-primary", "Unanswered" }
     else if (q.seen_at != null)
-        .{ "adm-badge adm-badge-ok", "Seen" }
+        .{ "kit-badge is-ok", "Seen" }
     else
-        .{ "adm-badge", "Answered, not seen yet" };
+        .{ "kit-badge", "Answered, not seen yet" };
 
     return (
         <article @{allocator} class="adm-item">
@@ -65,27 +65,27 @@ fn QuestionItem(allocator: zx.Allocator, props: struct { q: db.Question, now: i6
                     <p class="adm-answer">{answer}</p>
                     <div class="adm-actions">
                         <details class="adm-disclosure">
-                            <summary class="adm-btn">Edit answer</summary>
-                            <form method="post" action={props.action} class="adm-disclosure-panel adm-field">
+                            <summary class="kit-btn">Edit answer</summary>
+                            <form method="post" action={props.action} class="adm-disclosure-panel kit-field">
                                 <input type="hidden" name="id" value={q.id} />
-                                <textarea class="adm-textarea" name="answer" rows="4" required>{answer}</textarea>
+                                <textarea class="kit-textarea" name="answer" rows="4" required>{answer}</textarea>
                                 <div>
-                                    <button class="adm-btn adm-btn-primary" type="submit" name="action" value="answer">Save answer</button>
+                                    <kit.Button variant={.primary} type={.submit} name="action" value="answer">Save answer</kit.Button>
                                 </div>
                             </form>
                         </details>
                         <form method="post" action={props.action} class="adm-inline">
                             <input type="hidden" name="id" value={q.id} />
-                            <button class="adm-btn adm-btn-ghost adm-btn-danger" type="submit" name="action" value="delete">Delete</button>
+                            <kit.Button variant={.ghost} danger={true} type={.submit} name="action" value="delete">Delete</kit.Button>
                         </form>
                     </div>
                 </div>
             ) else (
                 <form method="post" action={props.action} class="adm-actions">
                     <input type="hidden" name="id" value={q.id} />
-                    <textarea class="adm-textarea" name="answer" rows="2" placeholder="Write an answer…" required></textarea>
-                    <button class="adm-btn adm-btn-primary" type="submit" name="action" value="answer">Publish answer</button>
-                    <button class="adm-btn adm-btn-ghost adm-btn-danger" type="submit" name="action" value="delete" formnovalidate>Delete</button>
+                    <textarea class="kit-textarea" name="answer" rows="2" placeholder="Write an answer…" required></textarea>
+                    <kit.Button variant={.primary} type={.submit} name="action" value="answer">Publish answer</kit.Button>
+                    <button class="kit-btn kit-btn-ghost kit-btn-danger" type="submit" name="action" value="delete" formnovalidate>Delete</button>
                 </form>
             )}
         </article>
@@ -121,6 +121,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../ui.zx");
 const format = @import("../format.zig");
 const db = @import("../../../ask.zig");

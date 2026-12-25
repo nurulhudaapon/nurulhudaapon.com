@@ -14,7 +14,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     const rates = try fx.rates(ctx.arena);
     const fetched = fx.fetchedAt(ctx.arena);
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
-    const flash = ui.flashFrom(ctx.request.query, &.{
+    const flash = kit.Flash.fromQuery(ctx.request.query, &.{
         .{ "synced", "Rates refreshed (Frankfurter fiat + BAJUS 22K gold)." },
         .{ "saved", "Rate saved." },
         .{ "fetch", "Could not reach an FX source. Try again shortly." },
@@ -30,14 +30,14 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                 lead={(
                     <form method="post" action="/admin/finance/rates" class="adm-inline">
                         <button
-                            class="adm-btn adm-btn-ghost adm-btn-icon"
+                            class="kit-btn kit-btn-ghost kit-btn-icon"
                             type="submit"
                             name="action"
                             value="sync"
                             title="Sync FX and gold rates"
                             aria-label="Sync FX and gold rates"
                         >
-                            {ui.icon(ctx.arena, .refresh)}
+                            <kit.Icon name={.refresh_cw} />
                         </button>
                     </form>
                 )}
@@ -47,31 +47,30 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                     <span> Last sync {format.ago(ctx.arena, now, try ctx.arena.print("{d}", .{at}))}.</span>
                 )}
             </Header>
-            <ui.FlashBanner flash={flash} />
+            <kit.FlashAlert flash={flash} />
 
-            <section class="adm-card adm-settings">
-                <div class="adm-section-head">
+            <section class="kit-card adm-settings">
+                <div class="kit-card-head">
                     <span>Exchange rates</span>
-                    <span class="adm-hint">USD = amount ÷ rate</span>
+                    <span class="kit-hint">USD = amount ÷ rate</span>
                 </div>
                 {for (rates) |r| (
                     <form method="post" action="/admin/finance/rates" class="adm-settings-row">
                         <input type="hidden" name="currency" value={r.currency} />
                         <div>
-                            <p class="adm-label">{r.currency}{if (fx.isMetal(r.currency)) " · g" else ""}</p>
-                            <p class="adm-hint">{rateHint(ctx.arena, r)}</p>
+                            <p class="kit-label">{r.currency}{if (fx.isMetal(r.currency)) " · g" else ""}</p>
+                            <p class="kit-hint">{rateHint(ctx.arena, r)}</p>
                         </div>
                         {if (std.mem.eql(u8, r.currency, "USD") or fx.isMetal(r.currency)) (
-                            <div class="adm-field">
-                                <input class="adm-input" value={rateValue(ctx.arena, r)} disabled />
+                            <div class="kit-field">
+                                <input class="kit-input" value={rateValue(ctx.arena, r)} disabled />
                             </div>
                         ) else (
                             <div class="adm-inline-fields" style="align-items:flex-end">
-                                <div class="adm-field">
-                                    <label class="adm-label">Per USD</label>
-                                    <input class="adm-input" type="number" name="rate" min="0" step="any" required value={r.rate} />
-                                </div>
-                                <button class="adm-btn adm-btn-ghost" type="submit" name="action" value="save">Save</button>
+                                <kit.Field label="Per USD">
+                                    <input class="kit-input" type="number" name="rate" min="0" step="any" required value={r.rate} />
+                                </kit.Field>
+                                <kit.Button variant={.ghost} type={.submit} name="action" value="save">Save</kit.Button>
                             </div>
                         )}
                     </form>
@@ -123,6 +122,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../../ui.zx");
 const format = @import("../../format.zig");
 const fx = @import("../../../../finance/fx.zig");

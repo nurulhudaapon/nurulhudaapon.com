@@ -38,7 +38,7 @@ const Doc = struct {
     slug: []const u8 = "",
     published: bool = false,
     saved: Saved = .original,
-    notice: ?ui.Flash = null,
+    notice: ?kit.Flash = null,
     /// The published version, after discarding a draft.
     restore: ?Content = null,
     /// The post no longer exists (a new post's draft was discarded).
@@ -134,54 +134,54 @@ pub fn PostEditor(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: 
     const busy = save.pending or u.intent != .none;
 
     return (
-        <form @allocator={alloc} id="pe-form" action={save} class="pe">
+        <form @allocator={alloc} id="pe-form" action={save} class="pe" data-rail="">
             <input type="hidden" id="pe-body" name="body" value={props.body} />
             <input type="hidden" id="pe-html" name="html" value="" />
             <input type="hidden" id="pe-intent" name="intent" value="" />
             <input type="hidden" name="cover" value={u.cover} />
             <header class="pe-bar">
                 <nav class="pe-crumbs">
-                    <label class="adm-btn adm-btn-ghost adm-btn-icon pe-menu" for="adm-nav-toggle" title="Menu" aria-label="Menu">{ui.icon(alloc, .menu)}</label>
+                    <label class="kit-btn kit-btn-ghost kit-btn-icon pe-menu" for="kit-shell-open" title="Menu" aria-label="Menu"><kit.Icon name={.menu} /></label>
                     <a href="/admin/posts">Posts</a>
                     <span aria-hidden="true">/</span>
                     <span class="pe-crumb-current">{if (doc.published) "Published" else "Drafts"}</span>
-                    <a class="adm-btn adm-btn-ghost adm-btn-icon" href="/admin/posts/new" title="New post" aria-label="New post">{ui.icon(alloc, .plus)}</a>
+                    <a class="kit-btn kit-btn-ghost kit-btn-icon" href="/admin/posts/new" title="New post" aria-label="New post"><kit.Icon name={.plus} /></a>
                 </nav>
                 <div class="pe-bar-actions">
                     <span class="pe-meta" role="status">{if (u.status.len > 0) u.status else alloc.print("{d} words", .{u.words}) catch ""}</span>
-                    <span class={if (u.dirty or doc.saved == .draft) "adm-badge adm-badge-accent" else "adm-badge"}>
+                    <span class={if (u.dirty or doc.saved == .draft) "kit-badge is-primary" else "kit-badge"}>
                         {if (u.dirty) "Unsaved changes" else if (doc.saved == .draft) "Unpublished changes" else "Saved"}
                     </span>
                     {if (doc.published) (
-                        <a class="adm-btn adm-btn-ghost" href={alloc.print("/blog/{s}", .{doc.slug}) catch "/blog"} target="_blank" rel="noopener">View {ui.icon(alloc, .external)}</a>
+                        <kit.Button variant={.ghost} href={alloc.print("/blog/{s}", .{doc.slug}) catch "/blog"} target="_blank">View <kit.Icon name={.external_link} /></kit.Button>
                     )}
                     {if (doc.saved == .draft) (
-                        <button type="button" class="adm-btn adm-btn-ghost" disabled={busy} onclick={hooks.bind(discardDraft, .{})}>
+                        <kit.Button variant={.ghost} disabled={busy} onclick={hooks.bind(discardDraft, .{})}>
                             {if (busy and u.intent == .discard) "Discarding…" else "Discard"}
-                        </button>
+                        </kit.Button>
                     )}
-                    <button type="button" class="adm-btn" disabled={busy} onclick={hooks.bind(saveDraft, .{})}>
+                    <kit.Button disabled={busy} onclick={hooks.bind(saveDraft, .{})}>
                         {if (busy and u.intent == .save) "Saving…" else "Save draft"}
-                    </button>
-                    <button type="button" class="adm-btn adm-btn-primary" disabled={busy} onclick={hooks.bind(publish, .{})}>
+                    </kit.Button>
+                    <kit.Button variant={.primary} disabled={busy} onclick={hooks.bind(publish, .{})}>
                         {if (busy and u.intent == .publish) "Publishing…" else if (doc.published) "Update" else "Publish"}
-                    </button>
+                    </kit.Button>
                 </div>
             </header>
 
             <div class="pe-doc">
                 <div class="pe-sheet">
-                    <ui.FlashBanner flash={doc.notice} />
+                    <kit.FlashAlert flash={doc.notice} />
                     <div class="pe-tools">
                         <div class="pe-tools-lead">
                             {if (u.cover.len == 0) (
-                                <label class="adm-btn adm-btn-ghost">
-                                    {ui.icon(alloc, .image)} Cover
+                                <label class="kit-btn kit-btn-ghost">
+                                    <kit.Icon name={.image} /> Cover
                                     <input type="file" accept="image/*" hidden onchange={hooks.bind(pickCover, .{})} />
                                 </label>
                             )}
                             {if (!u.subtitle) (
-                                <button type="button" class="adm-btn adm-btn-ghost" onclick={hooks.bind(showSubtitle, .{})}>{ui.icon(alloc, .plus)} Subtitle</button>
+                                <kit.Button variant={.ghost} onclick={hooks.bind(showSubtitle, .{})}><kit.Icon name={.plus} /> Subtitle</kit.Button>
                             )}
                         </div>
                         <div class="adm-card-tabs" role="tablist" aria-label="Editor">
@@ -193,7 +193,7 @@ pub fn PostEditor(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: 
                     {if (u.cover.len > 0) (
                         <figure class="pe-cover">
                             <img src={if (std.mem.startsWith(u8, u.cover, "images/")) alloc.print("/blog/{s}", .{u.cover}) catch u.cover else u.cover} alt="Cover" />
-                            <button type="button" class="adm-btn pe-cover-remove" onclick={hooks.bind(removeCover, .{})}>{ui.icon(alloc, .trash)} Remove cover</button>
+                            <button type="button" class="kit-btn pe-cover-remove" onclick={hooks.bind(removeCover, .{})}><kit.Icon name={.trash} /> Remove cover</button>
                         </figure>
                     )}
 
@@ -206,8 +206,8 @@ pub fn PostEditor(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: 
                     {if (u.mode == .markdown) (
                         <div class="pe-body pe-md">
                             <div class="pe-md-tools" role="tablist" aria-label="Markdown">
-                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" role="tab" aria-selected={if (u.preview) "false" else "true"} title="Edit" onclick={hooks.bind(editSource, .{})}>{ui.icon(alloc, .pencil)}</button>
-                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" role="tab" aria-selected={if (u.preview) "true" else "false"} title="Preview" onclick={hooks.bind(previewSource, .{})}>{ui.icon(alloc, .eye)}</button>
+                                <button type="button" class="kit-btn kit-btn-ghost kit-btn-icon" role="tab" aria-selected={if (u.preview) "false" else "true"} title="Edit" onclick={hooks.bind(editSource, .{})}><kit.Icon name={.pencil} /></button>
+                                <button type="button" class="kit-btn kit-btn-ghost kit-btn-icon" role="tab" aria-selected={if (u.preview) "true" else "false"} title="Preview" onclick={hooks.bind(previewSource, .{})}><kit.Icon name={.eye} /></button>
                             </div>
                             {if (u.preview) (
                                 <article class="post-content pe-preview" @escaping={.none}>{u.preview_html}</article>
@@ -632,6 +632,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const web = zx.client.web;
 const ui = @import("../../ui.zx");
 const blog = @import("../../../../blog.zig");

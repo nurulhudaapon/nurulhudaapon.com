@@ -1,6 +1,6 @@
-pub fn Page() zx.Component {
+pub fn Page(ctx: zx.PageContext) zx.Component {
     return (
-        <main class="page-home">
+        <main @allocator={ctx.arena} class="page-home">
             <div class="home-copy">
                 <h1 class="home-name">Nurul Huda (Apon)</h1>
                 <h2 class="home-role">
@@ -10,7 +10,7 @@ pub fn Page() zx.Component {
                 <p class="home-bio">
                     Scaling <a href="https://liverecover.com" target="_blank" rel="noopener noreferrer">LiveRecover</a>'s human-powered SMS recovery engine at <a href="https://vyg.ai" target="_blank" rel="noopener noreferrer">VYG</a> and crafting <a href="https://ziex.dev" target="_blank" rel="noopener noreferrer">Ziex</a>, a full-stack web framework for <a href="https://ziglang.org" target="_blank" rel="noopener noreferrer">Zig</a>
                 </p>
-                <Navbar />
+                <Navbar path={ctx.request.pathname} />
             </div>
             <div class="home-portrait">
                 <img

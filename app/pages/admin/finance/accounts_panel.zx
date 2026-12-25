@@ -4,13 +4,13 @@ pub fn AccountsPanel(allocator: zx.Allocator) zx.Component {
     const entries = finance.accounts.entries(allocator) catch &.{};
 
     return (
-        <section @allocator={allocator} class="adm-card">
-            <div class="adm-section-head">
+        <section @allocator={allocator} class="kit-card">
+            <div class="kit-card-head">
                 <span>Accounts</span>
-                <a class="adm-hint" href="/admin/finance/accounts">Manage</a>
+                <a class="kit-hint" href="/admin/finance/accounts">Manage</a>
             </div>
             {if (entries.len == 0) (
-                <div class="adm-card-pad"><ui.Empty text="No accounts with a balance." /></div>
+                <div class="kit-card-body"><kit.Empty text="No accounts with a balance." /></div>
             ) else (
                 <div class="adm-accts" style="border:0;padding:0.25rem 1.25rem 1rem">
                     {for (entries) |entry| (
@@ -90,7 +90,7 @@ fn AccountLine(allocator: zx.Allocator, props: struct { line: Line }) zx.Compone
             </div>
             <div class="adm-acct-vals">
                 <span>{line.amount}</span>
-                <span class="adm-hint">{line.sub}</span>
+                <span class="kit-hint">{line.sub}</span>
             </div>
         </div>
     );
@@ -124,13 +124,13 @@ pub fn AccountGroup(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { n
                 <span class="adm-acct-main">
                     <span class="adm-acct-name">
                         <span class="adm-table-title">{props.name}</span>
-                        {ui.icon(alloc, if (state.loading) .refresh else .chevron_right)}
+                        {if (state.loading) (<kit.Icon name={.refresh_cw} />) else (<kit.Icon name={.chevron_right} />)}
                     </span>
                     <span class="adm-table-sub">{if (state.failed) "Couldn't load accounts. Try again." else "Group"}</span>
                 </span>
                 <span class="adm-acct-vals">
                     <span>{props.total}</span>
-                    <span class="adm-hint">{props.sub}</span>
+                    <span class="kit-hint">{props.sub}</span>
                 </span>
             </button>
             {if (state.open) (
@@ -183,6 +183,7 @@ pub fn toggle(e: *zx.server.Event, group: *zx.State(GroupState)) void {
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../ui.zx");
 const finance = @import("../../../finance.zig");
 const shared = @import("view.zig");

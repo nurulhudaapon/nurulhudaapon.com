@@ -6,7 +6,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
     // Includes zero balances that `accounts` hides, so an emptied account can be topped up.
     const cash_rows = cash.rows(ctx.arena, try finance.accounts.listAll(ctx.arena), now);
-    const flash = ui.flashFrom(ctx.request.query, &.{
+    const flash = kit.Flash.fromQuery(ctx.request.query, &.{
         .{ "synced_no_cash", toolbar.messages.synced_no_cash },
         .{ "cash_saved", cash.saved_message },
     });
@@ -16,19 +16,19 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
             <RowMenuCloser @client />
             <Toolbar @client page={.accounts} flash={flash} />
 
-            <section class="adm-card adm-card-gap">
-                <div class="adm-section-head">
+            <section class="kit-card adm-card-gap">
+                <div class="kit-card-head">
                     <span>All accounts</span>
                     <div class="adm-page-actions">
-                        <a class="adm-btn adm-btn-ghost" href="/admin/finance/accounts.csv" download="accounts.csv">Export CSV</a>
-                        <a class="adm-btn adm-btn-primary" href="/admin/finance/accounts/new">Add account</a>
+                        <a class="kit-btn kit-btn-ghost" href="/admin/finance/accounts.csv" download="accounts.csv">Export CSV</a>
+                        <kit.Button variant={.primary} href="/admin/finance/accounts/new">Add account</kit.Button>
                     </div>
                 </div>
                 {if (accounts.len == 0) (
-                    <div class="adm-card-pad"><ui.Empty text="No accounts yet. Add one or sync IBKR." /></div>
+                    <div class="kit-card-body"><kit.Empty text="No accounts yet. Add one or sync IBKR." /></div>
                 ) else (
-                    <div class="adm-table-wrap">
-                        <table class="adm-table">
+                    <div class="kit-table-wrap">
+                        <table class="kit-table">
                             <thead>
                                 <tr>
                                     <th>Account</th>
@@ -59,13 +59,13 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
             )}
 
             {if (groups.len > 0) (
-                <section id="groups" class="adm-card adm-card-gap">
-                    <div class="adm-section-head">
+                <section id="groups" class="kit-card adm-card-gap">
+                    <div class="kit-card-head">
                         <span>Groups</span>
-                        <span class="adm-hint">Renaming to an existing group merges them</span>
+                        <span class="kit-hint">Renaming to an existing group merges them</span>
                     </div>
-                    <div class="adm-table-wrap">
-                        <table class="adm-table">
+                    <div class="kit-table-wrap">
+                        <table class="kit-table">
                             <thead>
                                 <tr>
                                     <th>Name</th>
@@ -83,7 +83,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                 </section>
             )}
 
-            <p class="adm-hint" style="margin-top:0.5rem">
+            <p class="kit-hint" style="margin-top:0.5rem">
                 FX via Frankfurter · 1 USD = {finance.format.money(ctx.arena, usd_bdt_rate, "BDT")} · <a href="/admin/finance/rates">Manage rates</a>
             </p>
         </div>
@@ -147,14 +147,14 @@ pub fn AccountItem(allocator: zx.Allocator, hooks: *zx.Hooks, props: ItemProps) 
             <td class="adm-hide-sm">{a.type_label}</td>
             <td>
                 <form action={set_class} class="adm-inline-fields">
-                    <select class="adm-select" name="asset_class" disabled={set_class.pending}>
+                    <select class="kit-select" name="asset_class" disabled={set_class.pending}>
                         {for (p.asset_classes) |c| (
                             <option value={c.name} selected={std.mem.eql(u8, c.name, state.asset_class)}>{c.name}</option>
                         )}
                     </select>
-                    <button class="adm-btn adm-btn-ghost" type="submit" disabled={set_class.pending}>
+                    <kit.Button variant={.ghost} type={.submit} disabled={set_class.pending}>
                         {if (set_class.pending) "Saving…" else "Set"}
-                    </button>
+                    </kit.Button>
                 </form>
             </td>
             <td>
@@ -166,8 +166,8 @@ pub fn AccountItem(allocator: zx.Allocator, hooks: *zx.Hooks, props: ItemProps) 
             <td>{if (state.stale or stale) "-" else if (a.isLiability()) "Debt" else finance.format.pct(alloc, a.weight_pct)}</td>
             <td class="adm-table-actions">
                 <details class="adm-row-menu">
-                    <summary class="adm-btn adm-btn-ghost adm-btn-icon" aria-label="Account actions">
-                        {ui.icon(alloc, .more)}
+                    <summary class="kit-btn kit-btn-ghost kit-btn-icon" aria-label="Account actions">
+                        <kit.Icon name={.ellipsis_vertical} />
                     </summary>
                     <div class="adm-row-menu-panel">
                         <a class="adm-row-menu-item" href={shared.editHref(alloc, a.id)}>Edit</a>
@@ -230,10 +230,10 @@ pub fn GroupItem(allocator: zx.Allocator, hooks: *zx.Hooks, props: finance.accou
         <tr @allocator={alloc}>
             <td>
                 <form action={rename} class="adm-inline-fields">
-                    <input class="adm-input" name="name" value={state.name} required aria-label="Group name" disabled={rename.pending} />
-                    <button class="adm-btn adm-btn-ghost" type="submit" disabled={rename.pending}>
+                    <input class="kit-input" name="name" value={state.name} required aria-label="Group name" disabled={rename.pending} />
+                    <kit.Button variant={.ghost} type={.submit} disabled={rename.pending}>
                         {if (rename.pending) "Saving…" else "Rename"}
-                    </button>
+                    </kit.Button>
                 </form>
                 {if (state.err.len > 0) (
                     <span class="adm-table-sub adm-text-err" role="status">{state.err}</span>
@@ -242,9 +242,9 @@ pub fn GroupItem(allocator: zx.Allocator, hooks: *zx.Hooks, props: finance.accou
             <td>{shared.accountCount(alloc, props.account_count)}</td>
             <td class="adm-table-actions">
                 <form action={remove}>
-                    <button class="adm-btn adm-btn-ghost" type="submit" disabled={remove.pending}>
+                    <kit.Button variant={.ghost} type={.submit} disabled={remove.pending}>
                         {if (remove.pending) "Ungrouping…" else "Ungroup"}
-                    </button>
+                    </kit.Button>
                 </form>
             </td>
         </tr>
@@ -324,6 +324,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../../ui.zx");
 const finance = @import("../../../../finance.zig");
 const shared = @import("../view.zig");

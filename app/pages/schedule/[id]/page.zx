@@ -11,7 +11,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
             <main @allocator={ctx.arena} class="page-inner page-schedule">
                 <div class="page-inner-content">
                     <div class="page-nav">
-                        <Navbar />
+                        <Navbar path={ctx.request.pathname} />
                     </div>
                     <div class="schedule-content">
                         <p class="schedule-intro">This meeting doesn't exist.</p>
@@ -36,7 +36,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
         <main @allocator={ctx.arena} class="page-inner page-schedule">
             <div class="page-inner-content">
                 <div class="page-nav">
-                    <Navbar />
+                    <Navbar path={ctx.request.pathname} />
                 </div>
                 <article class="schedule-content meeting">
                     <header class="meeting-head">

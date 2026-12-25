@@ -1,15 +1,19 @@
-pub fn Navbar() zx.Component {
+pub fn Navbar(allocator: zx.Allocator, props: struct { path: []const u8 }) zx.Component {
     return (
-        <nav class="nav">
-            <a class="nav-link" href="/">Home</a>
-            <a class="nav-link" href="/blog">Blog</a>
-            <a class="nav-link" href="/about">About</a>
+        <nav @{allocator} class="nav">
+            <a class="nav-link" href="/" aria-current={current(std.mem.eql(u8, props.path, "/"))}>Home</a>
+            <a class="nav-link" href="/blog" aria-current={current(isUnder(props.path, "/blog"))}>Blog</a>
+            <a class="nav-link" href="/about" aria-current={current(isUnder(props.path, "/about"))}>About</a>
             <a class="nav-link" href="https://nuhu.dev" target="_blank" rel="noopener noreferrer">
                 Dev
                 <icons.ExternalLink />
             </a>
         </nav>
     );
+}
+
+pub fn current(active: bool) ?[]const u8 {
+    return if (active) "page" else null;
 }
 
 pub const icons = struct {
@@ -84,4 +88,6 @@ pub const icons = struct {
     }
 };
 
+const std = @import("std");
 const zx = @import("zx");
+const isUnder = @import("kit").fmt.isUnder;

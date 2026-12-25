@@ -98,6 +98,7 @@ fn AdminDocument(ctx: zx.LayoutContext, children: zx.Component) zx.Component {
                 )}
                 <script defer src="/pwa.js"></script>
                 <link rel="stylesheet" href="/assets/style.css" />
+                <kit.Styles theme={admin_theme.css()} />
                 <link rel="stylesheet" href="/assets/admin.css" />
             </head>
             <body class="admin-body">
@@ -106,6 +107,19 @@ fn AdminDocument(ctx: zx.LayoutContext, children: zx.Component) zx.Component {
         </html>
     );
 }
+
+const admin_theme: kit.Theme = theme: {
+    var theme: kit.Theme = .zinc;
+    theme.light.background = .hex(0xf7f7f8);
+    theme.light.card = .hex(0xffffff);
+    theme.light.ring = .hex(0xf6821f);
+    theme.light.chart = .hex(0xf6821f);
+    theme.dark.?.background = .hex(0x0b0b0c);
+    theme.dark.?.card = .hex(0x141416);
+    theme.dark.?.ring = .hex(0xf6821f);
+    theme.dark.?.chart = .hex(0xf6821f);
+    break :theme theme;
+};
 
 fn isAdminPath(path: []const u8) bool {
     return isUnder(path, "/admin") or std.mem.startsWith(u8, path, "/auth/");
@@ -184,3 +198,4 @@ const icons = @import("component.zx").icons;
 const builtin = @import("builtin");
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");

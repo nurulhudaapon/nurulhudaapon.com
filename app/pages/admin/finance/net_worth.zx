@@ -34,7 +34,7 @@ pub fn NetWorthGlance(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, pro
                         aria-label="Hide balance"
                         aria-pressed="true"
                     >
-                        {ui.icon(alloc, .eye_off)}
+                        <kit.Icon name={.eye_off} />
                     </button>
                 ) else (
                     <form action={load} class="adm-inline">
@@ -46,7 +46,7 @@ pub fn NetWorthGlance(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, pro
                             aria-label="Show balance for a few seconds"
                             aria-pressed="false"
                         >
-                            {ui.icon(alloc, if (load.pending) .refresh else .eye)}
+                            {if (load.pending) (<kit.Icon name={.refresh_cw} />) else (<kit.Icon name={.eye} />)}
                         </button>
                     </form>
                 )}
@@ -112,6 +112,7 @@ const autohide = struct {
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../ui.zx");
 const Timer = @import("../timer.zig").Timer;
 const finance = @import("../../../finance.zig");

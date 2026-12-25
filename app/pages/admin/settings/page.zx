@@ -17,7 +17,7 @@ pub fn Page(ctx: zx.PageContext, _: void, owner: ?Auth.Account) !zx.Component {
     const mcp_set = credentials.mcpTokenSet(ctx.arena);
     const mcp_ttl_days = try ctx.arena.print("{d}", .{credentials.mcpTokenTtlDays(ctx.arena)});
     const keys = try passkeyRows(ctx.arena, if (owner) |o| try (try adapter.of(ctx)).passkeys(ctx.arena, o) else &.{});
-    const flash = ui.flashFrom(ctx.request.query, &.{
+    const flash = kit.Flash.fromQuery(ctx.request.query, &.{
         .{ "saved", "Credentials saved. They’re stored in the database and used on the next request." },
         .{ "cleared", "Selected secrets were cleared." },
         .{ "bad_url", "URLs must start with https:// or http://." },
@@ -32,35 +32,34 @@ pub fn Page(ctx: zx.PageContext, _: void, owner: ?Auth.Account) !zx.Component {
 
     return (
         <div @allocator={ctx.arena}>
-            <ui.PageHeader title="Settings" description="Integration credentials. Leave a secret blank to keep the current value. Secrets set in .env or as Worker secrets take precedence over values saved here." />
-            <ui.FlashBanner flash={flash} />
+            <kit.PageHeader title="Settings" description="Integration credentials. Leave a secret blank to keep the current value. Secrets set in .env or as Worker secrets take precedence over values saved here." />
+            <kit.FlashAlert flash={flash} />
 
             {if (owner != null) (
-                <section class="adm-card adm-settings" style="margin-bottom:1rem">
+                <section class="kit-card adm-settings" style="margin-bottom:1rem">
                     <div class="adm-settings-row">
                         <div>
-                            <p class="adm-label">Passkeys</p>
-                            <p class="adm-hint">Sign in with Touch ID, Face ID, Windows Hello or a security key instead of GitHub. Each passkey stays tied to the GitHub account that added it, and stops working if that account is removed from the allowed list.</p>
+                            <p class="kit-label">Passkeys</p>
+                            <p class="kit-hint">Sign in with Touch ID, Face ID, Windows Hello or a security key instead of GitHub. Each passkey stays tied to the GitHub account that added it, and stops working if that account is removed from the allowed list.</p>
                         </div>
                         <div class="adm-stack-fields">
                             {for (keys) |k| (
                                 <form method="post" action={adapter.url(ctx, .@"passkey/remove")} class="adm-passkey">
                                     <div>
                                         <p class="adm-item-title">{k.name}</p>
-                                        <p class="adm-hint">{k.meta}</p>
+                                        <p class="kit-hint">{k.meta}</p>
                                     </div>
                                     <input type="hidden" name="credential_id" value={k.id} />
-                                    <button class="adm-btn adm-btn-danger" type="submit">Remove</button>
+                                    <kit.Button danger={true} type={.submit}>Remove</kit.Button>
                                 </form>
                             )}
-                            <div class="adm-field">
-                                <label class="adm-label" for="passkey_name">Name</label>
-                                <input class="adm-input" id="passkey_name" maxlength="60" autocomplete="off" placeholder="e.g. MacBook Touch ID" />
-                            </div>
+                            <kit.Field label="Name">
+                                <input class="kit-input" id="passkey_name" maxlength="60" autocomplete="off" placeholder="e.g. MacBook Touch ID" />
+                            </kit.Field>
                             <div>
                                 <button
                                     type="button"
-                                    class="adm-btn adm-btn-primary"
+                                    class="kit-btn kit-btn-primary"
                                     data-passkey="register"
                                     data-options={adapter.url(ctx, .@"passkey/register/options")}
                                     data-verify={adapter.url(ctx, .@"passkey/register")}
@@ -73,25 +72,23 @@ pub fn Page(ctx: zx.PageContext, _: void, owner: ?Auth.Account) !zx.Component {
                             </div>
                         </div>
                     </div>
-                    <passkey_ui.Script />
+                    <kit.auth.PasskeyScript />
                 </section>
             )}
 
-            <form method="post" action="/admin/settings" class="adm-card adm-settings" style="margin-bottom:1rem">
+            <form method="post" action="/admin/settings" class="kit-card adm-settings" style="margin-bottom:1rem">
                 <div class="adm-settings-row">
                     <div>
-                        <p class="adm-label">IBKR Flex</p>
-                        <p class="adm-hint">Read-only Flex Web Service. Activity Flex Query must include Open Positions, Equity Summary, and Cash Report (XML, all sub-accounts) in Client Portal → Reporting → Flex Queries. Without Cash Report / Equity Summary, brokerage cash stays at 0.</p>
+                        <p class="kit-label">IBKR Flex</p>
+                        <p class="kit-hint">Read-only Flex Web Service. Activity Flex Query must include Open Positions, Equity Summary, and Cash Report (XML, all sub-accounts) in Client Portal → Reporting → Flex Queries. Without Cash Report / Equity Summary, brokerage cash stays at 0.</p>
                     </div>
                     <div class="adm-stack-fields">
-                        <div class="adm-field">
-                            <label class="adm-label" for="ibkr_flex_token">Access token</label>
-                            <input class="adm-input" id="ibkr_flex_token" type="password" name="ibkr_flex_token" autocomplete="off" placeholder={if (ibkr.token_set) "•••••••• (saved - leave blank to keep)" else "Flex Web Service token"} />
-                        </div>
-                        <div class="adm-field">
-                            <label class="adm-label" for="ibkr_flex_query_id">Query ID</label>
-                            <input class="adm-input" id="ibkr_flex_query_id" name="ibkr_flex_query_id" value={ibkr.query_id} placeholder="e.g. 123456" />
-                        </div>
+                        <kit.Field label="Access token">
+                            <input class="kit-input" id="ibkr_flex_token" type="password" name="ibkr_flex_token" autocomplete="off" placeholder={if (ibkr.token_set) "•••••••• (saved - leave blank to keep)" else "Flex Web Service token"} />
+                        </kit.Field>
+                        <kit.Field label="Query ID">
+                            <input class="kit-input" id="ibkr_flex_query_id" name="ibkr_flex_query_id" value={ibkr.query_id} placeholder="e.g. 123456" />
+                        </kit.Field>
                         <label class="adm-check">
                             <input type="checkbox" name="clear_ibkr_token" value="on" />
                             <span>Clear saved IBKR token</span>
@@ -101,30 +98,25 @@ pub fn Page(ctx: zx.PageContext, _: void, owner: ?Auth.Account) !zx.Component {
 
                 <div class="adm-settings-row">
                     <div>
-                        <p class="adm-label">CalDAV (iCloud)</p>
-                        <p class="adm-hint">Used by /schedule for busy times and booking invites.</p>
+                        <p class="kit-label">CalDAV (iCloud)</p>
+                        <p class="kit-hint">Used by /schedule for busy times and booking invites.</p>
                     </div>
                     <div class="adm-stack-fields">
-                        <div class="adm-field">
-                            <label class="adm-label" for="caldav_username">Apple ID / username</label>
-                            <input class="adm-input" id="caldav_username" name="caldav_username" value={caldav.username} autocomplete="username" />
-                        </div>
-                        <div class="adm-field">
-                            <label class="adm-label" for="caldav_password">App-specific password</label>
-                            <input class="adm-input" id="caldav_password" type="password" name="caldav_password" autocomplete="new-password" placeholder={if (caldav.password_set) "•••••••• (saved - leave blank to keep)" else "App-specific password"} />
-                        </div>
-                        <div class="adm-field">
-                            <label class="adm-label" for="caldav_calendar_url">Calendar URL</label>
-                            <input class="adm-input" id="caldav_calendar_url" name="caldav_calendar_url" value={caldav.calendar_url} placeholder="https://…caldav…/calendars/…" />
-                        </div>
-                        <div class="adm-field">
-                            <label class="adm-label" for="caldav_organizer_email">Organizer email</label>
-                            <input class="adm-input" id="caldav_organizer_email" type="email" name="caldav_organizer_email" value={caldav.organizer_email} />
-                        </div>
-                        <div class="adm-field">
-                            <label class="adm-label" for="caldav_meeting_url">Default meeting link</label>
-                            <input class="adm-input" id="caldav_meeting_url" type="url" name="caldav_meeting_url" value={caldav.meeting_url} placeholder="https://meet.google.com/…" />
-                        </div>
+                        <kit.Field label="Apple ID / username">
+                            <input class="kit-input" id="caldav_username" name="caldav_username" value={caldav.username} autocomplete="username" />
+                        </kit.Field>
+                        <kit.Field label="App-specific password">
+                            <input class="kit-input" id="caldav_password" type="password" name="caldav_password" autocomplete="new-password" placeholder={if (caldav.password_set) "•••••••• (saved - leave blank to keep)" else "App-specific password"} />
+                        </kit.Field>
+                        <kit.Field label="Calendar URL">
+                            <input class="kit-input" id="caldav_calendar_url" name="caldav_calendar_url" value={caldav.calendar_url} placeholder="https://…caldav…/calendars/…" />
+                        </kit.Field>
+                        <kit.Field label="Organizer email">
+                            <input class="kit-input" id="caldav_organizer_email" type="email" name="caldav_organizer_email" value={caldav.organizer_email} />
+                        </kit.Field>
+                        <kit.Field label="Default meeting link">
+                            <input class="kit-input" id="caldav_meeting_url" type="url" name="caldav_meeting_url" value={caldav.meeting_url} placeholder="https://meet.google.com/…" />
+                        </kit.Field>
                         <label class="adm-check">
                             <input type="checkbox" name="clear_caldav_password" value="on" />
                             <span>Clear saved CalDAV password</span>
@@ -134,14 +126,13 @@ pub fn Page(ctx: zx.PageContext, _: void, owner: ?Auth.Account) !zx.Component {
 
                 <div class="adm-settings-row">
                     <div>
-                        <p class="adm-label">GitHub</p>
-                        <p class="adm-hint">Optional. Raises API rate limits for /dev pinned repos.</p>
+                        <p class="kit-label">GitHub</p>
+                        <p class="kit-hint">Optional. Raises API rate limits for /dev pinned repos.</p>
                     </div>
                     <div class="adm-stack-fields">
-                        <div class="adm-field">
-                            <label class="adm-label" for="github_token">Personal access token</label>
-                            <input class="adm-input" id="github_token" type="password" name="github_token" autocomplete="off" placeholder={if (github_set) "•••••••• (saved - leave blank to keep)" else "ghp_…"} />
-                        </div>
+                        <kit.Field label="Personal access token">
+                            <input class="kit-input" id="github_token" type="password" name="github_token" autocomplete="off" placeholder={if (github_set) "•••••••• (saved - leave blank to keep)" else "ghp_…"} />
+                        </kit.Field>
                         <label class="adm-check">
                             <input type="checkbox" name="clear_github_token" value="on" />
                             <span>Clear saved GitHub token</span>
@@ -151,18 +142,16 @@ pub fn Page(ctx: zx.PageContext, _: void, owner: ?Auth.Account) !zx.Component {
 
                 <div class="adm-settings-row">
                     <div>
-                        <p class="adm-label">MCP</p>
-                        <p class="adm-hint">Enables MCP. Clearing the secret disables <code>/mcp</code> (including previously approved client tokens). Clients OAuth through <a href="/admin/mcp">MCP consent</a> (Zero Trust).</p>
+                        <p class="kit-label">MCP</p>
+                        <p class="kit-hint">Enables MCP. Clearing the secret disables <code>/mcp</code> (including previously approved client tokens). Clients OAuth through <a href="/admin/mcp">MCP consent</a> (Zero Trust).</p>
                     </div>
                     <div class="adm-stack-fields">
-                        <div class="adm-field">
-                            <label class="adm-label" for="mcp_token">Enablement secret</label>
-                            <input class="adm-input" id="mcp_token" type="password" name="mcp_token" autocomplete="off" placeholder={if (mcp_set) "•••••••• (saved - leave blank to keep)" else "mcp_…"} />
-                        </div>
-                        <div class="adm-field">
-                            <label class="adm-label" for="mcp_token_ttl_days">Access token lifetime (days)</label>
-                            <input class="adm-input" id="mcp_token_ttl_days" type="number" name="mcp_token_ttl_days" min="1" max="365" step="1" value={mcp_ttl_days} />
-                        </div>
+                        <kit.Field label="Enablement secret">
+                            <input class="kit-input" id="mcp_token" type="password" name="mcp_token" autocomplete="off" placeholder={if (mcp_set) "•••••••• (saved - leave blank to keep)" else "mcp_…"} />
+                        </kit.Field>
+                        <kit.Field label="Access token lifetime (days)">
+                            <input class="kit-input" id="mcp_token_ttl_days" type="number" name="mcp_token_ttl_days" min="1" max="365" step="1" value={mcp_ttl_days} />
+                        </kit.Field>
                         <label class="adm-check">
                             <input type="checkbox" name="clear_mcp_token" value="on" />
                             <span>Disable MCP (clear secret)</span>
@@ -171,8 +160,8 @@ pub fn Page(ctx: zx.PageContext, _: void, owner: ?Auth.Account) !zx.Component {
                 </div>
 
                 <div class="adm-settings-foot">
-                    <a class="adm-btn adm-btn-ghost" href="/admin/settings">Discard</a>
-                    <button class="adm-btn adm-btn-primary" type="submit" name="action" value="save">Save credentials</button>
+                    <kit.Button variant={.ghost} href="/admin/settings">Discard</kit.Button>
+                    <kit.Button variant={.primary} type={.submit} name="action" value="save">Save credentials</kit.Button>
                 </div>
             </form>
         </div>
@@ -235,9 +224,9 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../ui.zx");
 const credentials = @import("../../../db/credentials.zig");
 const format = @import("../format.zig");
 const adapter = @import("../../../auth/adapter.zig");
 const Auth = zx.Auth;
-const passkey_ui = @import("../../auth/passkey.zx");

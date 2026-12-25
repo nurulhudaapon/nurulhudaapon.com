@@ -8,14 +8,14 @@ pub const messages = .{
 };
 
 const State = struct {
-    flash: ?ui.Flash = null,
+    flash: ?kit.Flash = null,
     base: []const u8 = "",
     reload_to: []const u8 = "",
     // The button shows a check until the reload lands.
     done: bool = false,
 };
 
-const Props = struct { page: ui.FinancePage, needs_ibkr: bool = false, flash: ?ui.Flash };
+const Props = struct { page: ui.FinancePage, needs_ibkr: bool = false, flash: ?kit.Flash };
 
 pub fn Toolbar(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: Props) zx.Component {
     const accounts = props.page == .accounts;
@@ -46,18 +46,18 @@ pub fn Toolbar(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: Pro
                             title="Refresh IBKR balances and holdings"
                             aria-label={if (state.done) "IBKR synced" else "Refresh IBKR balances and holdings"}
                         >
-                            {ui.icon(alloc, if (state.done) .check else .refresh)}
+                            {if (state.done) (<kit.Icon name={.check} />) else (<kit.Icon name={.refresh_cw} />)}
                         </button>
                     </form>
                 )}
             >
                 {if (accounts) "Balances in native currency. Stale accounts stay out of totals." else "Net worth in USD from the last saved snapshot."}
             </Header>
-            <ui.FlashBanner flash={state.flash} />
+            <kit.FlashAlert flash={state.flash} />
 
             {if (props.needs_ibkr) (
-                <div class="adm-card adm-card-pad adm-card-gap">
-                    <p class="adm-hint">
+                <div class="kit-card kit-card-body adm-card-gap">
+                    <p class="kit-hint">
                         Connect read-only IBKR Flex in <a href="/admin/settings">Settings</a> to pull brokerage accounts. Bank, deposits, and physical assets are added under <a href="/admin/finance/accounts">Accounts</a>.
                     </p>
                 </div>
@@ -67,9 +67,9 @@ pub fn Toolbar(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: Pro
 }
 
 fn buttonClass(pending: bool, done: bool) []const u8 {
-    if (pending) return "adm-btn adm-btn-ghost adm-btn-icon adm-btn-busy";
-    if (done) return "adm-btn adm-btn-ghost adm-btn-icon adm-btn-done";
-    return "adm-btn adm-btn-ghost adm-btn-icon";
+    if (pending) return "kit-btn kit-btn-ghost kit-btn-icon adm-btn-busy";
+    if (done) return "kit-btn kit-btn-ghost kit-btn-icon adm-btn-done";
+    return "kit-btn kit-btn-ghost kit-btn-icon";
 }
 
 pub fn syncIbkr(a: *zx.server.Action, toolbar: *zx.State(State)) void {
@@ -121,6 +121,7 @@ const reload = struct {
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const Timer = @import("../timer.zig").Timer;
 const ui = @import("../ui.zx");
 const finance = @import("../../../finance.zig");

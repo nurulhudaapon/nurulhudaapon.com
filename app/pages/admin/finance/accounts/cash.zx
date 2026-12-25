@@ -51,14 +51,14 @@ pub fn CashBalances(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props
     const busy = save.pending or state.reload;
 
     return (
-        <section @allocator={alloc} id="cash" class="adm-card adm-card-gap">
-            <div class="adm-section-head">
+        <section @allocator={alloc} id="cash" class="kit-card adm-card-gap">
+            <div class="kit-card-head">
                 <span>Cash balances</span>
-                <span class="adm-hint">Saving stamps every row as updated today</span>
+                <span class="kit-hint">Saving stamps every row as updated today</span>
             </div>
             <form action={save}>
-                <div class="adm-table-wrap">
-                    <table class="adm-table">
+                <div class="kit-table-wrap">
+                    <table class="kit-table">
                         <thead>
                             <tr>
                                 <th>Account</th>
@@ -84,7 +84,7 @@ pub fn CashBalances(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props
                                     <td>
                                         <div class="adm-inline-fields">
                                             <input
-                                                class="adm-input adm-cash-input"
+                                                class="kit-input adm-cash-input"
                                                 type="number"
                                                 id={inputName(alloc, r.id)}
                                                 name={inputName(alloc, r.id)}
@@ -94,7 +94,7 @@ pub fn CashBalances(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props
                                                 inputmode="decimal"
                                                 disabled={busy}
                                             />
-                                            <span class="adm-hint">{r.currency}</span>
+                                            <span class="kit-hint">{r.currency}</span>
                                         </div>
                                     </td>
                                 </tr>
@@ -104,11 +104,11 @@ pub fn CashBalances(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props
                 </div>
                 <div class="adm-cash-foot">
                     {if (state.err.len > 0) (
-                        <span class="adm-hint adm-text-err" role="status">{state.err}</span>
+                        <span class="kit-hint adm-text-err" role="status">{state.err}</span>
                     )}
-                    <button class="adm-btn adm-btn-primary" type="submit" disabled={busy}>
+                    <kit.Button variant={.primary} type={.submit} disabled={busy}>
                         {if (save.pending) "Saving…" else if (state.reload) "Saved" else "Save all"}
-                    </button>
+                    </kit.Button>
                 </div>
             </form>
         </section>
@@ -191,5 +191,6 @@ pub const saved_message = "Cash balances updated.";
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const Timer = @import("../../timer.zig").Timer;
 const finance = @import("../../../../finance.zig");

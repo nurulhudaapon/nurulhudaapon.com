@@ -13,7 +13,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     const targets = try finance.allocations.targets(ctx.arena);
     const data = try finance.portfolio.snapshot(ctx.arena);
     const asset_classes = try finance.classes.list(ctx.arena);
-    const flash = ui.flashFrom(ctx.request.query, &.{
+    const flash = kit.Flash.fromQuery(ctx.request.query, &.{
         .{ "saved", "Allocation target saved." },
         .{ "deleted", "Allocation target removed." },
         .{ "invalid", "Name is required and target % must be between 0 and 100." },
@@ -23,11 +23,11 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     return (
         <div @allocator={ctx.arena}>
             <Header title="Allocation" current={.allocation}>Target weights by asset class.</Header>
-            <ui.FlashBanner flash={flash} />
+            <kit.FlashAlert flash={flash} />
 
             {if (data.allocations.len > 0) (
-                <section class="adm-card adm-card-gap">
-                    <div class="adm-section-head">
+                <section class="kit-card adm-card-gap">
+                    <div class="kit-card-head">
                         <span>Current vs target</span>
                     </div>
                     <div class="adm-alloc-list adm-alloc-pad">
@@ -36,7 +36,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                                 <div class="adm-alloc-meta">
                                     <div>
                                         <span class="adm-table-title">{a.name}</span>
-                                        <span class="adm-hint">{finance.format.money(ctx.arena, a.actual_value, "USD")}</span>
+                                        <span class="kit-hint">{finance.format.money(ctx.arena, a.actual_value, "USD")}</span>
                                     </div>
                                 </div>
                                 <div class="adm-bars">
@@ -52,7 +52,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                                 <div class="adm-pcts">
                                     <span>{finance.format.pct(ctx.arena, a.actual_pct)}</span>
                                     {if (a.target_pct > 0) (
-                                        <span class="adm-hint">of {finance.format.pct(ctx.arena, a.target_pct)}</span>
+                                        <span class="kit-hint">of {finance.format.pct(ctx.arena, a.target_pct)}</span>
                                     )}
                                 </div>
                             </div>
@@ -61,52 +61,48 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                 </section>
             )}
 
-            <section class="adm-card adm-settings">
-                <div class="adm-section-head">
+            <section class="kit-card adm-settings">
+                <div class="kit-card-head">
                     <span>Targets</span>
                 </div>
                 {for (targets) |t| (
                     <form method="post" action="/admin/finance/allocation" class="adm-settings-row">
                         <input type="hidden" name="id" value={t.id} />
-                        <div class="adm-field">
-                            <label class="adm-label">Class</label>
-                            <input class="adm-input" name="name" value={t.name} required />
-                        </div>
+                        <kit.Field label="Class">
+                            <input class="kit-input" name="name" value={t.name} required />
+                        </kit.Field>
                         <div class="adm-inline-fields" style="align-items:flex-end">
-                            <div class="adm-field">
-                                <label class="adm-label">Target %</label>
-                                <input class="adm-input" type="number" name="target_pct" min="0" max="100" step="0.1" value={t.target_pct} required />
+                            <kit.Field label="Target %">
+                                <input class="kit-input" type="number" name="target_pct" min="0" max="100" step="0.1" value={t.target_pct} required />
+                            </kit.Field>
+                            <div class="kit-field" style="flex:1;min-width:8rem">
+                                <label class="kit-label">Notes</label>
+                                <input class="kit-input" name="notes" value={t.notes orelse ""} />
                             </div>
-                            <div class="adm-field" style="flex:1;min-width:8rem">
-                                <label class="adm-label">Notes</label>
-                                <input class="adm-input" name="notes" value={t.notes orelse ""} />
-                            </div>
-                            <button class="adm-btn adm-btn-primary" type="submit" name="action" value="save">Save</button>
-                            <button class="adm-btn adm-btn-ghost adm-btn-danger" type="submit" name="action" value="delete">Delete</button>
+                            <kit.Button variant={.primary} type={.submit} name="action" value="save">Save</kit.Button>
+                            <kit.Button variant={.ghost} danger={true} type={.submit} name="action" value="delete">Delete</kit.Button>
                         </div>
                     </form>
                 )}
                 <form method="post" action="/admin/finance/allocation" class="adm-settings-row">
                     <input type="hidden" name="id" value="0" />
-                    <div class="adm-field">
-                        <label class="adm-label">New class</label>
-                        <input class="adm-input" name="name" list="asset-classes" required placeholder="e.g. Equities" />
+                    <kit.Field label="New class">
+                        <input class="kit-input" name="name" list="asset-classes" required placeholder="e.g. Equities" />
                         <datalist id="asset-classes">
                             {for (asset_classes) |c| (
                                 <option value={c.name}></option>
                             )}
                         </datalist>
-                    </div>
+                    </kit.Field>
                     <div class="adm-inline-fields" style="align-items:flex-end">
-                        <div class="adm-field">
-                            <label class="adm-label">Target %</label>
-                            <input class="adm-input" type="number" name="target_pct" min="0" max="100" step="0.1" value="0" required />
+                        <kit.Field label="Target %">
+                            <input class="kit-input" type="number" name="target_pct" min="0" max="100" step="0.1" value="0" required />
+                        </kit.Field>
+                        <div class="kit-field" style="flex:1;min-width:8rem">
+                            <label class="kit-label">Notes</label>
+                            <input class="kit-input" name="notes" />
                         </div>
-                        <div class="adm-field" style="flex:1;min-width:8rem">
-                            <label class="adm-label">Notes</label>
-                            <input class="adm-input" name="notes" />
-                        </div>
-                        <button class="adm-btn adm-btn-primary" type="submit" name="action" value="save">Add</button>
+                        <kit.Button variant={.primary} type={.submit} name="action" value="save">Add</kit.Button>
                     </div>
                 </form>
             </section>
@@ -136,6 +132,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../../ui.zx");
 const finance = @import("../../../../finance.zig");
 const shared = @import("../view.zig");

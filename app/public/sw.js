@@ -1,7 +1,7 @@
 // Admin dashboard offline shell: keep /admin responses and static assets in cache so the
-// installed app stays usable without a network. Public pages are not hard-cached; they use
-// Speculation Rules instead, and richer offline sync can come later via local SQLite.
-const CACHE = "site-v4";
+// installed app stays usable without a network. Public pages are not hard-cached;
+// richer offline sync can come later via local SQLite.
+const CACHE = "site-v5";
 const ADMIN = /^\/admin(\/|$)/;
 const STATIC = /^\/(assets|icons)(\/|$)|^\/(favicon\.ico|manifest\.webmanifest|admin\.webmanifest|pwa\.js)$/;
 const UNCACHED = /^\/(auth|api|mcp|internal|calendar|\.well-known)(\/|$)/;
@@ -31,6 +31,8 @@ self.addEventListener("fetch", (event) => {
         return;
     }
     if (UNCACHED.test(url.pathname) || request.headers.has("range")) return;
+    // Segment navigations get partial HTML, which must not be cached as the page.
+    if (request.headers.has("prefer")) return;
 
     const path = url.pathname;
     if (ADMIN.test(path)) {

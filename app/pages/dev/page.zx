@@ -196,6 +196,9 @@ const built_with_ziex = [_]struct { name: []const u8, href: []const u8, note: []
     .{ .name = "Vercel template", .href = "https://github.com/ziex-dev/template-vercel", .note = "Template" },
 };
 
+// A different document from the public pages, so links between them load in full.
+pub const options: zx.PageOptions = .{ .navigation = .native };
+
 const repos_url = components.github_url ++ "?tab=repositories";
 const schedule_url = site.url ++ "/schedule";
 

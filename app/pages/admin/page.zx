@@ -28,19 +28,19 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                     <a class="adm-column-head" href="/admin/questions">
                         <span>Unanswered</span>
                         <span class="adm-pill">{unanswered.len}</span>
-                        {ui.icon(ctx.arena, .chevron_right)}
+                        <kit.Icon name={.chevron_right} />
                     </a>
                     {if (unanswered.len == 0) (
-                        <ui.Empty text="Inbox zero." />
+                        <kit.Empty text="Inbox zero." />
                     )}
                     {for (unanswered[0..@min(unanswered.len, 5)]) |q| (
                         <a class="adm-row" href="/admin/questions">
-                            {ui.icon(ctx.arena, .question)}
+                            <kit.Icon name={.message_circle_question_mark} />
                             <span class="adm-row-main">
                                 <span class="adm-row-title">{q.question}</span>
                                 <span class="adm-row-sub">{format.ago(ctx.arena, now, q.created_at)}</span>
                             </span>
-                            {ui.icon(ctx.arena, .chevron_right)}
+                            <kit.Icon name={.chevron_right} />
                         </a>
                     )}
                 </section>
@@ -49,14 +49,14 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                     <a class="adm-column-head" href="/admin/bookings">
                         <span>Upcoming</span>
                         <span class="adm-pill">{counts.upcoming}</span>
-                        {ui.icon(ctx.arena, .chevron_right)}
+                        <kit.Icon name={.chevron_right} />
                     </a>
                     {if (upcoming.len == 0) (
-                        <ui.Empty text="No meetings booked." />
+                        <kit.Empty text="No meetings booked." />
                     )}
                     {for (upcoming) |b| (
                         <a class="adm-row" href="/admin/bookings">
-                            {ui.icon(ctx.arena, .calendar)}
+                            <kit.Icon name={.calendar} />
                             <span class="adm-row-main">
                                 <span class="adm-row-title">{b.name}</span>
                                 <span class="adm-row-sub">{format.date(ctx.arena, b.starts_at)} · {format.timeRange(ctx.arena, b.starts_at, b.ends_at)}</span>
@@ -78,6 +78,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("ui.zx");
 const format = @import("format.zig");
 const questions = @import("../../ask.zig");

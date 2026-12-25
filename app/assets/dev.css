@@ -790,6 +790,7 @@ a {
 .hl .hl-number,
 .hl .hl-float,
 .hl .hl-boolean,
+.hl .hl-literal,
 .hl .hl-constant,
 .hl .hl-string-escape,
 .hl .hl-escape {
@@ -805,6 +806,8 @@ a {
 .hl .hl-constructor,
 .hl .hl-variable-builtin,
 .hl .hl-function-builtin,
+.hl .hl-builtin,
+.hl .hl-component,
 .hl .hl-constant-builtin,
 .hl .hl-attribute {
     color: #ffa657;

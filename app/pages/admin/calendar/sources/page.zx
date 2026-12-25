@@ -8,8 +8,8 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 
     return (
         <div @allocator={ctx.arena}>
-            <a class="adm-back" href="/admin/calendar">{ui.icon(ctx.arena, .arrow_left)} Calendar</a>
-            <ui.PageHeader title="Calendars" description="Calendars shown on the admin calendar. Those set to block booking also count as busy time on /schedule; those in the feed are published through your subscription links." />
+            <a class="adm-back" href="/admin/calendar"><kit.Icon name={.arrow_left} /> Calendar</a>
+            <kit.PageHeader title="Calendars" description="Calendars shown on the admin calendar. Those set to block booking also count as busy time on /schedule; those in the feed are published through your subscription links." />
             <PrefsCard @client prefs={calendars.Prefs.load(ctx.arena)} />
             <SourcesCard @client rows={rows} icloud_ready={icloud_ready} />
             <LinksCard @client links={links} />
@@ -23,7 +23,7 @@ fn fail(card: anytype, err: anyerror) void {
     card.set(next);
 }
 
-fn failure(err: anyerror) ui.Flash {
+fn failure(err: anyerror) kit.Flash {
     return .{ .kind = .err, .text = errorText(err) };
 }
 
@@ -36,7 +36,7 @@ fn errorText(err: anyerror) []const u8 {
 
 const PrefsState = struct {
     prefs: calendars.Prefs,
-    flash: ?ui.Flash = null,
+    flash: ?kit.Flash = null,
 };
 
 pub fn PrefsCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { prefs: calendars.Prefs }) zx.Component {
@@ -46,32 +46,30 @@ pub fn PrefsCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { pref
     const state = card.get();
 
     return (
-        <section @allocator={alloc} class="adm-card adm-settings adm-card-gap">
+        <section @allocator={alloc} class="kit-card adm-settings adm-card-gap">
             <form action={save_action} class="adm-settings-row">
                 <div>
-                    <p class="adm-label">Calendar view</p>
-                    <p class="adm-hint">Saved events show instantly; once older than this they're refetched in the background. Also how long /schedule and your subscription links reuse them.</p>
+                    <p class="kit-label">Calendar view</p>
+                    <p class="kit-hint">Saved events show instantly; once older than this they're refetched in the background. Also how long /schedule and your subscription links reuse them.</p>
                 </div>
                 <div class="adm-stack-fields">
                     <div class="adm-inline-fields" style="align-items:flex-end">
-                        <div class="adm-field">
-                            <label class="adm-label" for="stale_minutes">Refresh after (minutes)</label>
-                            <input class="adm-input" id="stale_minutes" name="stale_minutes" type="number" min="1" max="1440" required value={state.prefs.stale_minutes} />
-                        </div>
-                        <div class="adm-field">
-                            <label class="adm-label" for="week_start">Week starts on</label>
-                            <select class="adm-select" id="week_start" name="week_start">
+                        <kit.Field label="Refresh after (minutes)">
+                            <input class="kit-input" id="stale_minutes" name="stale_minutes" type="number" min="1" max="1440" required value={state.prefs.stale_minutes} />
+                        </kit.Field>
+                        <kit.Field label="Week starts on">
+                            <select class="kit-select" id="week_start" name="week_start">
                                 {for (std.enums.values(slots.Weekday)) |day| (
                                     <option value={@tagName(day)} selected={day == state.prefs.week_start}>{slots.weekday_names[@backingInt(day)]}</option>
                                 )}
                             </select>
-                        </div>
-                        <button class="adm-btn adm-btn-primary" type="submit" disabled={save_action.pending}>
+                        </kit.Field>
+                        <kit.Button variant={.primary} type={.submit} disabled={save_action.pending}>
                             {if (save_action.pending) "Saving…" else "Save"}
-                        </button>
+                        </kit.Button>
                     </div>
                     {if (state.flash) |f| (
-                        <span class={if (f.kind == .ok) "adm-hint" else "adm-hint adm-text-err"} role="status">{f.text}</span>
+                        <span class={if (f.kind == .ok) "kit-hint" else "kit-hint adm-text-err"} role="status">{f.text}</span>
                     )}
                 </div>
             </form>
@@ -105,7 +103,7 @@ const Row = struct {
 // Bumping `add_key` clears the add form.
 const SourcesState = struct {
     rows: []const Row = &.{},
-    flash: ?ui.Flash = null,
+    flash: ?kit.Flash = null,
     add_key: u32 = 0,
     saved_id: i64 = 0,
 };
@@ -122,69 +120,67 @@ pub fn SourcesCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { ro
 
     return (
         <div @allocator={alloc}>
-            <ui.FlashBanner flash={state.flash} />
+            <kit.FlashAlert flash={state.flash} />
 
-            <section class="adm-card adm-settings adm-card-gap">
+            <section class="kit-card adm-settings adm-card-gap">
                 <div class="adm-settings-row">
                     <div>
-                        <p class="adm-label">iCloud</p>
-                        <p class="adm-hint">Every calendar in the iCloud account from <a href="/admin/settings">Settings</a>. Sync again after adding or renaming a calendar on your devices.</p>
+                        <p class="kit-label">iCloud</p>
+                        <p class="kit-hint">Every calendar in the iCloud account from <a href="/admin/settings">Settings</a>. Sync again after adding or renaming a calendar on your devices.</p>
                     </div>
                     {if (props.icloud_ready) (
                         <form action={sync_action} class="adm-inline-fields">
-                            <button class={if (sync_action.pending) "adm-btn adm-btn-primary adm-btn-busy" else "adm-btn adm-btn-primary"} type="submit" disabled={sync_action.pending}>
-                                {ui.icon(alloc, .refresh)} {if (sync_action.pending) "Syncing…" else "Sync iCloud calendars"}
+                            <button class={if (sync_action.pending) "kit-btn kit-btn-primary adm-btn-busy" else "kit-btn kit-btn-primary"} type="submit" disabled={sync_action.pending}>
+                                <kit.Icon name={.refresh_cw} /> {if (sync_action.pending) "Syncing…" else "Sync iCloud calendars"}
                             </button>
                         </form>
                     ) else (
                         <div class="adm-inline-fields">
-                            <a class="adm-btn" href="/admin/settings">Connect iCloud in Settings</a>
+                            <kit.Button href="/admin/settings">Connect iCloud in Settings</kit.Button>
                         </div>
                     )}
                 </div>
                 <form key={state.add_key} action={add_action} class="adm-settings-row">
                     <div>
-                        <p class="adm-label">Add an iCal link</p>
-                        <p class="adm-hint">Any .ics or webcal:// link, such as an iCloud public calendar, Google's "Secret address in iCal format" or Outlook's published ICS link. Add as many as you like.</p>
+                        <p class="kit-label">Add an iCal link</p>
+                        <p class="kit-hint">Any .ics or webcal:// link, such as an iCloud public calendar, Google's "Secret address in iCal format" or Outlook's published ICS link. Add as many as you like.</p>
                     </div>
                     <div class="adm-stack-fields">
-                        <div class="adm-field">
-                            <label class="adm-label" for="feed_url">Link</label>
-                            <input class="adm-input" id="feed_url" name="url" required autocomplete="off" placeholder="webcal://… or https://….ics" />
-                        </div>
+                        <kit.Field label="Link">
+                            <input class="kit-input" id="feed_url" name="url" required autocomplete="off" placeholder="webcal://… or https://….ics" />
+                        </kit.Field>
                         <div class="adm-inline-fields" style="align-items:flex-end">
-                            <div class="adm-field" style="flex:1;min-width:10rem">
-                                <label class="adm-label" for="feed_name">Name</label>
-                                <input class="adm-input" id="feed_name" name="name" maxlength="100" placeholder="From the calendar if blank" />
+                            <div class="kit-field" style="flex:1;min-width:10rem">
+                                <label class="kit-label" for="feed_name">Name</label>
+                                <input class="kit-input" id="feed_name" name="name" maxlength="100" placeholder="From the calendar if blank" />
                             </div>
-                            <div class="adm-field">
-                                <label class="adm-label" for="feed_color">Color</label>
-                                <input class="adm-input adm-color" id="feed_color" type="color" name="color" value={calendars.palette[rows.len % calendars.palette.len]} />
-                            </div>
-                            <button class="adm-btn adm-btn-primary" type="submit" disabled={add_action.pending}>
+                            <kit.Field label="Color">
+                                <input class="kit-input adm-color" id="feed_color" type="color" name="color" value={calendars.palette[rows.len % calendars.palette.len]} />
+                            </kit.Field>
+                            <kit.Button variant={.primary} type={.submit} disabled={add_action.pending}>
                                 {if (add_action.pending) "Checking link…" else "Add calendar"}
-                            </button>
+                            </kit.Button>
                         </div>
                     </div>
                 </form>
             </section>
 
-            <section class="adm-card adm-card-gap">
-                <div class="adm-section-head">
+            <section class="kit-card adm-card-gap">
+                <div class="kit-card-head">
                     <span>Your calendars</span>
-                    <span class="adm-hint">{rows.len}</span>
+                    <span class="kit-hint">{rows.len}</span>
                 </div>
                 {if (rows.len == 0) (
-                    <ui.Empty text="No calendars yet. Sync iCloud or add an iCal link above." />
+                    <kit.Empty text="No calendars yet. Sync iCloud or add an iCal link above." />
                 ) else (
                     <div class="adm-list">
                         {for (rows) |r| (
                             <form key={r.id} action={save_action} class="adm-cal-source" onchange={autosave}>
                                 <input type="hidden" name="id" value={r.id} />
-                                <input class="adm-input adm-color" type="color" name="color" value={r.color} aria-label="Color" disabled={saving} />
+                                <input class="kit-input adm-color" type="color" name="color" value={r.color} aria-label="Color" disabled={saving} />
                                 <div class="adm-cal-source-name">
-                                    <input class="adm-input" name="name" value={r.name} maxlength="100" required aria-label="Name" disabled={saving} />
-                                    <span class="adm-hint">{if (state.saved_id == r.id) "Saved" else r.meta}</span>
+                                    <input class="kit-input" name="name" value={r.name} maxlength="100" required aria-label="Name" disabled={saving} />
+                                    <span class="kit-hint">{if (state.saved_id == r.id) "Saved" else r.meta}</span>
                                 </div>
                                 <label class="adm-check">
                                     <input type="checkbox" name="visible" value="on" checked={r.visible} disabled={saving} />
@@ -200,13 +196,13 @@ pub fn SourcesCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { ro
                                 </label>
                                 {if (r.removable) (
                                     <button
-                                        class="adm-btn adm-btn-ghost adm-btn-icon adm-btn-danger"
+                                        class="kit-btn kit-btn-ghost kit-btn-icon kit-btn-danger"
                                         type="button"
                                         title="Remove calendar"
                                         aria-label="Remove calendar"
                                         disabled={saving}
                                         onclick={hooks.bind(removeCalendar, .{ card, r.id })}
-                                    >{ui.icon(alloc, .trash)}</button>
+                                    ><kit.Icon name={.trash} /></button>
                                 ) else (
                                     <span></span>
                                 )}
@@ -219,7 +215,7 @@ pub fn SourcesCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { ro
     );
 }
 
-fn refreshed(arena: zx.Allocator, now: i64, prev: SourcesState, flash: ?ui.Flash) SourcesState {
+fn refreshed(arena: zx.Allocator, now: i64, prev: SourcesState, flash: ?kit.Flash) SourcesState {
     var next = prev;
     next.flash = flash;
     next.saved_id = 0;
@@ -318,7 +314,7 @@ const LinksState = struct {
     links: []const LinkRow = &.{},
     created: ?NewLink = null,
     copied: bool = false,
-    flash: ?ui.Flash = null,
+    flash: ?kit.Flash = null,
     form_key: u32 = 0,
 };
 
@@ -329,27 +325,27 @@ pub fn LinksCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { link
     const state = card.get();
 
     return (
-        <section @allocator={alloc} class="adm-card adm-settings">
-            <div class="adm-section-head">
+        <section @allocator={alloc} class="kit-card adm-settings">
+            <div class="kit-card-head">
                 <span>Subscription links</span>
-                <span class="adm-hint">{state.links.len}</span>
+                <span class="kit-hint">{state.links.len}</span>
             </div>
-            <ui.FlashBanner flash={state.flash} />
+            <kit.FlashAlert flash={state.flash} />
             {if (state.created) |c| (
                 <div class="adm-settings-row adm-cal-new-link">
                     <div>
-                        <p class="adm-label">New link · {c.detail}</p>
-                        <p class="adm-hint">Copy it now. Only a hash is stored, so it can't be shown again. Anyone with this link can read the calendar.</p>
+                        <p class="kit-label">New link · {c.detail}</p>
+                        <p class="kit-hint">Copy it now. Only a hash is stored, so it can't be shown again. Anyone with this link can read the calendar.</p>
                     </div>
                     <div class="adm-stack-fields">
-                        <input class="adm-input adm-mono" readonly value={c.url} aria-label="Subscription link" />
+                        <input class="kit-input adm-mono" readonly value={c.url} aria-label="Subscription link" />
                         <div class="adm-inline-fields">
-                            <button class="adm-btn" type="button" onclick={hooks.bind(copyLink, .{card})}>
-                                {ui.icon(alloc, if (state.copied) .check else .file)} {if (state.copied) "Copied" else "Copy"}
-                            </button>
-                            <a class="adm-btn adm-btn-primary" href={c.webcal}>{ui.icon(alloc, .calendar)} Open in Calendar app</a>
+                            <kit.Button onclick={hooks.bind(copyLink, .{card})}>
+                                {if (state.copied) (<kit.Icon name={.check} />) else (<kit.Icon name={.file_text} />)} {if (state.copied) "Copied" else "Copy"}
+                            </kit.Button>
+                            <kit.Button variant={.primary} href={c.webcal}><kit.Icon name={.calendar} /> Open in Calendar app</kit.Button>
                         </div>
-                        <span class="adm-hint">Google Calendar: Other calendars → From URL. Outlook: Add calendar → Subscribe from web.</span>
+                        <span class="kit-hint">Google Calendar: Other calendars → From URL. Outlook: Add calendar → Subscribe from web.</span>
                     </div>
                 </div>
             )}
@@ -357,35 +353,30 @@ pub fn LinksCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { link
                 <div key={l.id} class="adm-cal-link">
                     <div class="adm-cal-source-name">
                         <span class="adm-item-title">{l.label}</span>
-                        <span class="adm-hint">{l.meta}</span>
+                        <span class="kit-hint">{l.meta}</span>
                     </div>
-                    <button
-                        class="adm-btn adm-btn-ghost adm-btn-danger"
-                        type="button"
-                        onclick={hooks.bind(revokeLink, .{ card, l.id })}
-                    >Revoke</button>
+                    <kit.Button variant={.ghost} danger={true} onclick={hooks.bind(revokeLink, .{ card, l.id })}>Revoke</kit.Button>
                 </div>
             )}
             <form key={state.form_key} action={create_action} class="adm-settings-row">
                 <div>
-                    <p class="adm-label">New link</p>
-                    <p class="adm-hint">A private, read-only .ics link with every calendar marked "In feed", from a month back to six months ahead. Make one per device so you can revoke them separately. Skip devices already signed into iCloud, or events will show twice.</p>
+                    <p class="kit-label">New link</p>
+                    <p class="kit-hint">A private, read-only .ics link with every calendar marked "In feed", from a month back to six months ahead. Make one per device so you can revoke them separately. Skip devices already signed into iCloud, or events will show twice.</p>
                 </div>
                 <div class="adm-inline-fields" style="align-items:flex-end">
-                    <div class="adm-field" style="flex:1;min-width:10rem">
-                        <label class="adm-label" for="link_label">Name</label>
-                        <input class="adm-input" id="link_label" name="label" maxlength="60" required placeholder="e.g. Work laptop" />
+                    <div class="kit-field" style="flex:1;min-width:10rem">
+                        <label class="kit-label" for="link_label">Name</label>
+                        <input class="kit-input" id="link_label" name="label" maxlength="60" required placeholder="e.g. Work laptop" />
                     </div>
-                    <div class="adm-field">
-                        <label class="adm-label" for="link_detail">Shows</label>
-                        <select class="adm-select" id="link_detail" name="detail">
+                    <kit.Field label="Shows">
+                        <select class="kit-select" id="link_detail" name="detail">
                             <option value="busy">Busy only</option>
                             <option value="full">Full details</option>
                         </select>
-                    </div>
-                    <button class="adm-btn adm-btn-primary" type="submit" disabled={create_action.pending}>
+                    </kit.Field>
+                    <kit.Button variant={.primary} type={.submit} disabled={create_action.pending}>
                         {if (create_action.pending) "Creating…" else "Create link"}
-                    </button>
+                    </kit.Button>
                 </div>
             </form>
         </section>
@@ -472,6 +463,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../../ui.zx");
 const format = @import("../../format.zig");
 const caldav = @import("../../../../schedule.zig").caldav;

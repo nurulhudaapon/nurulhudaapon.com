@@ -21,23 +21,7 @@ pub fn url(ctx: anytype, comptime endpoint: Auth.Endpoint) []const u8 {
     return auth.url(ctx.arena, endpoint) catch fallback;
 }
 
-pub fn hasPasskeys(arena: std.mem.Allocator) bool {
-    const found = zx.db.row(arena, struct { ok: i64 }, "SELECT 1 AS ok FROM auth_passkeys LIMIT 1", .{}) catch return false;
-    return found != null;
-}
-
-const store: Auth.Store.VTable = .{
-    .config = config,
-    .authorize = authorize,
-    .putSession = putSession,
-    .getSession = getSession,
-    .deleteSession = deleteSession,
-    .putPasskey = putPasskey,
-    .getPasskey = getPasskey,
-    .listPasskeys = listPasskeys,
-    .usePasskey = usePasskey,
-    .deletePasskey = deletePasskey,
-};
+const store = kit.auth.store.vtable(.{ .config = config, .authorize = authorize });
 
 fn config(_: ?*anyopaque, arena: std.mem.Allocator, provider: []const u8) ?Auth.Oauth.Config {
     const id = arena.print("oauth_{s}_client_id", .{provider}) catch return null;
@@ -55,102 +39,9 @@ fn authorize(_: ?*anyopaque, arena: std.mem.Allocator, owner: Auth.Account) anye
     return false;
 }
 
-fn putSession(_: ?*anyopaque, token_hash: []const u8, owner: Auth.Account, max_age_s: i64) anyerror!void {
-    var arena: std.heap.ArenaAllocator = .init(zx.allocator);
-    defer arena.deinit();
-    _ = try zx.db.batch(arena.allocator(), .{
-        .expired = zx.Db.query.run("DELETE FROM auth_sessions WHERE expires_at <= unixepoch()", .{}),
-        .session = zx.Db.query.run(
-            \\INSERT INTO auth_sessions (token_hash, provider, account_id, login, created_at, expires_at)
-            \\VALUES (?1, ?2, ?3, ?4, unixepoch(), unixepoch() + ?5)
-        , .{ token_hash, owner.provider, owner.id, owner.name, max_age_s }),
-    }, .{});
-}
-
-fn getSession(_: ?*anyopaque, arena: std.mem.Allocator, token_hash: []const u8) anyerror!?Auth.Account {
-    return zx.db.row(arena, Auth.Account,
-        \\SELECT provider, account_id AS id, login AS name FROM auth_sessions
-        \\WHERE token_hash = ?1 AND expires_at > unixepoch()
-    , .{token_hash});
-}
-
-fn deleteSession(_: ?*anyopaque, token_hash: []const u8) anyerror!void {
-    _ = try zx.db.run("DELETE FROM auth_sessions WHERE token_hash = ?1", .{token_hash});
-}
-
-// Public keys are stored base64url-encoded.
-const PasskeyRow = struct {
-    id: []const u8,
-    provider: []const u8,
-    account_id: []const u8,
-    login: []const u8,
-    name: []const u8,
-    algorithm: i64,
-    public_key: []const u8,
-    sign_count: i64,
-    created_at: i64,
-    last_used_at: ?i64,
-
-    const select =
-        \\SELECT credential_id AS id, provider, account_id, login, name, algorithm, public_key, sign_count, created_at, last_used_at
-        \\FROM auth_passkeys
-    ;
-
-    fn passkey(row: PasskeyRow, arena: std.mem.Allocator) !Auth.Passkey {
-        return .{
-            .id = row.id,
-            .owner = .{ .provider = row.provider, .id = row.account_id, .name = row.login },
-            .name = row.name,
-            .algorithm = std.enums.fromInt(Auth.WebAuthn.Algorithm, row.algorithm) orelse return error.UnsupportedAlgorithm,
-            .public_key = try Auth.WebAuthn.decode(arena, row.public_key),
-            .sign_count = std.math.cast(u32, row.sign_count) orelse return error.InvalidSignCount,
-            .created_at = row.created_at,
-            .last_used_at = row.last_used_at,
-        };
-    }
-};
-
-fn putPasskey(_: ?*anyopaque, p: Auth.Passkey) anyerror!void {
-    var buf: [128]u8 = undefined;
-    var fba: std.heap.FixedBufferAllocator = .init(&buf);
-    _ = try zx.db.run(
-        \\INSERT INTO auth_passkeys (credential_id, provider, account_id, login, name, algorithm, public_key, sign_count, created_at)
-        \\VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9)
-    , .{
-        p.id,
-        p.owner.provider,
-        p.owner.id,
-        p.owner.name,
-        p.name,
-        @backingInt(p.algorithm),
-        try Auth.WebAuthn.encode(fba.allocator(), p.public_key),
-        @as(i64, p.sign_count),
-        p.created_at,
-    });
-}
-
-fn getPasskey(_: ?*anyopaque, arena: std.mem.Allocator, id: []const u8) anyerror!?Auth.Passkey {
-    const row = try zx.db.row(arena, PasskeyRow, PasskeyRow.select ++ " WHERE credential_id = ?1", .{id}) orelse return null;
-    return try row.passkey(arena);
-}
-
-fn listPasskeys(_: ?*anyopaque, arena: std.mem.Allocator, owner: Auth.Account) anyerror![]const Auth.Passkey {
-    const rows = try zx.db.rows(arena, PasskeyRow, PasskeyRow.select ++ " WHERE provider = ?1 AND account_id = ?2 ORDER BY created_at", .{ owner.provider, owner.id });
-    const out = try arena.alloc(Auth.Passkey, rows.len);
-    for (out, rows) |*p, row| p.* = try row.passkey(arena);
-    return out;
-}
-
-fn usePasskey(_: ?*anyopaque, id: []const u8, sign_count: u32) anyerror!void {
-    _ = try zx.db.run("UPDATE auth_passkeys SET sign_count = ?2, last_used_at = unixepoch() WHERE credential_id = ?1", .{ id, @as(i64, sign_count) });
-}
-
-fn deletePasskey(_: ?*anyopaque, id: []const u8, owner: Auth.Account) anyerror!void {
-    _ = try zx.db.run("DELETE FROM auth_passkeys WHERE credential_id = ?1 AND provider = ?2 AND account_id = ?3", .{ id, owner.provider, owner.id });
-}
-
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const Auth = zx.Auth;
 const credentials = @import("../db/credentials.zig");
 const site = @import("../site.zig");

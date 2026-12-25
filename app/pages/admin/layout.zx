@@ -1,86 +1,67 @@
 pub fn Layout(ctx: zx.LayoutContext, children: zx.Component, _: void, signed_in: ?Auth.Account) zx.Component {
-    const path = ctx.request.pathname;
-    const user = if (signed_in) |s| s.name else "local";
-    const rail = std.mem.eql(u8, ctx.request.cookies.get(rail_cookie) orelse "", "1");
-
     return (
-        <div @allocator={ctx.arena} class={if (rail) "adm adm-rail" else "adm"}>
-            <input type="checkbox" id="adm-nav-toggle" class="adm-nav-toggle" aria-hidden="true" />
-            <aside class="adm-sidebar">
-                <a class="adm-account" href="/admin" title="Overview">
-                    <img class="adm-account-avatar" src="/og/avatar.png" alt="" width="28" height="28" />
-                    <span class="adm-account-name">Nurul Huda (Apon)</span>
-                </a>
-                <nav class="adm-nav" aria-label="Admin">
-                    <NavItem href="/admin" label="Overview" kind={.home} active={std.mem.eql(u8, path, "/admin")} />
-
-                    <p class="adm-nav-section">Inbox</p>
-                    <NavItem href="/admin/questions" label="Questions" kind={.question} active={isUnder(path, "/admin/questions")} badge={.unanswered} />
-
-                    <p class="adm-nav-section">Schedule</p>
-                    <NavItem href="/admin/calendar" label="Calendar" kind={.calendar_days} active={isUnder(path, "/admin/calendar")} />
-                    <NavItem href="/admin/bookings" label="Bookings" kind={.calendar} active={isUnder(path, "/admin/bookings")} badge={.upcoming} />
-                    <NavItem href="/admin/availability" label="Availability" kind={.clock} active={isUnder(path, "/admin/availability")} />
-
-                    <p class="adm-nav-section">Finance</p>
-                    <NavItem href="/admin/finance" label="Portfolio" kind={.chart} active={std.mem.eql(u8, path, "/admin/finance")} />
-                    <NavItem href="/admin/finance/accounts" label="Accounts" kind={.wallet} active={isUnder(path, "/admin/finance/accounts")} />
-                    <NavItem href="/admin/finance/allocation" label="Allocation" kind={.pie} active={isUnder(path, "/admin/finance/allocation")} />
-
-                    <p class="adm-nav-section">Content</p>
-                    <NavItem href="/admin/posts" label="Posts" kind={.file} active={isUnder(path, "/admin/posts")} />
-                </nav>
-                <div class="adm-sidebar-foot">
-                    <NavItem href="/admin/settings" label="Settings" kind={.settings} active={isUnder(path, "/admin/settings")} />
-                    <a class="adm-nav-icon" href="/" target="_blank" rel="noopener" title="View site" aria-label="View site">
-                        {ui.icon(ctx.arena, .external)}
-                    </a>
-                </div>
-            </aside>
-            <label class="adm-scrim" for="adm-nav-toggle" aria-hidden="true"></label>
-            <div class="adm-main">
-                <header class="adm-topbar">
-                    <label class="adm-menu-btn" for="adm-nav-toggle" aria-label="Toggle navigation">
-                        {ui.icon(ctx.arena, .menu)}
-                    </label>
-                    <RailToggle @client />
-                    <span class="adm-topbar-crumb">{crumb(path)}</span>
-                    <div class="adm-topbar-right">
-                        <a class="adm-topbar-link" href="/ask" target="_blank" rel="noopener" title="Open /ask">Ask</a>
-                        <a class="adm-topbar-link" href="/schedule" target="_blank" rel="noopener" title="Open /schedule">Schedule</a>
-                        <span class="adm-user" title={user}>
-                            {ui.icon(ctx.arena, .user)}
-                        </span>
-                        {if (signed_in != null) (
-                            <form method="post" action={adapter.url(ctx, .logout)} class="adm-inline">
-                                <button class="adm-topbar-link adm-link-button" type="submit">Sign out</button>
-                            </form>
-                        )}
-                    </div>
-                </header>
-                <main class="adm-content">
-                    {children}
-                </main>
-            </div>
-        </div>
+        <kit.Shell
+            @allocator={ctx.arena}
+            collapsed={kit.shell.isCollapsed(ctx.request)}
+            brand={(<a href="/admin" title="Overview"><img src="/og/avatar.png" alt="" width="28" height="28" /><span>Nurul Huda (Apon)</span></a>)}
+            nav={(<Navigation path={ctx.request.pathname} />)}
+            foot={(<Foot path={ctx.request.pathname} />)}
+            topbar={(<Topbar path={ctx.request.pathname} {signed_in} logout={adapter.url(ctx, .logout)} />)}
+        >
+            {children}
+        </kit.Shell>
     );
 }
 
-fn NavItem(allocator: zx.Allocator, props: struct {
-    href: []const u8,
-    label: []const u8,
-    kind: ui.Icon,
-    active: bool,
-    badge: ?BadgeKind = null,
-}) zx.Component {
+fn Navigation(allocator: zx.Allocator, props: struct { path: []const u8 }) zx.Component {
+    const path = props.path;
     return (
-        <a @{allocator} class={if (props.active) "adm-nav-item adm-nav-item-active" else "adm-nav-item"} href={props.href} title={props.label}>
-            {ui.icon(allocator, props.kind)}
-            <span>{props.label}</span>
-            {if (props.badge) |kind| (
-                <NavBadge @client kind={kind} />
-            )}
-        </a>
+        <fragment @{allocator}>
+            <NavLink href="/admin" label="Overview" icon={(<kit.Icon name={.house} />)} active={std.mem.eql(u8, path, "/admin")} />
+
+            <NavSection label="Inbox" />
+            <NavLink href="/admin/questions" label="Questions" icon={(<kit.Icon name={.message_circle_question_mark} />)} active={isUnder(path, "/admin/questions")}><NavBadge @client kind={.unanswered} /></NavLink>
+
+            <NavSection label="Schedule" />
+            <NavLink href="/admin/calendar" label="Calendar" icon={(<kit.Icon name={.calendar_days} />)} active={isUnder(path, "/admin/calendar")} />
+            <NavLink href="/admin/bookings" label="Bookings" icon={(<kit.Icon name={.calendar} />)} active={isUnder(path, "/admin/bookings")}><NavBadge @client kind={.upcoming} /></NavLink>
+            <NavLink href="/admin/availability" label="Availability" icon={(<kit.Icon name={.clock} />)} active={isUnder(path, "/admin/availability")} />
+
+            <NavSection label="Finance" />
+            <NavLink href="/admin/finance" label="Portfolio" icon={(<kit.Icon name={.chart_column} />)} active={std.mem.eql(u8, path, "/admin/finance")} />
+            <NavLink href="/admin/finance/accounts" label="Accounts" icon={(<kit.Icon name={.wallet} />)} active={isUnder(path, "/admin/finance/accounts")} />
+            <NavLink href="/admin/finance/allocation" label="Allocation" icon={(<kit.Icon name={.chart_pie} />)} active={isUnder(path, "/admin/finance/allocation")} />
+
+            <NavSection label="Content" />
+            <NavLink href="/admin/posts" label="Posts" icon={(<kit.Icon name={.file_text} />)} active={isUnder(path, "/admin/posts")} />
+        </fragment>
+    );
+}
+
+fn Foot(allocator: zx.Allocator, props: struct { path: []const u8 }) zx.Component {
+    return (
+        <fragment @{allocator}>
+            <NavLink href="/admin/settings" label="Settings" icon={(<kit.Icon name={.settings} />)} active={isUnder(props.path, "/admin/settings")} />
+            <a class="kit-btn kit-btn-ghost kit-btn-icon" href="/" target="_blank" rel="noopener" title="View site" aria-label="View site"><kit.Icon name={.external_link} /></a>
+        </fragment>
+    );
+}
+
+fn Topbar(allocator: zx.Allocator, props: struct { path: []const u8, signed_in: ?Auth.Account, logout: []const u8 }) zx.Component {
+    return (
+        <fragment @{allocator}>
+            <Crumb @client path={props.path} />
+            <div class="kit-topbar-end">
+                <a class="adm-topbar-link" href="/ask" target="_blank" rel="noopener" title="Open /ask">Ask</a>
+                <a class="adm-topbar-link" href="/schedule" target="_blank" rel="noopener" title="Open /schedule">Schedule</a>
+                <span class="adm-user" title={if (props.signed_in) |account| account.name else "local"}><kit.Icon name={.user_round} /></span>
+                {if (props.signed_in != null) (
+                    <form method="post" action={props.logout} class="adm-inline">
+                        <button class="adm-topbar-link adm-link-button" type="submit">Sign out</button>
+                    </form>
+                )}
+            </div>
+        </fragment>
     );
 }
 
@@ -92,7 +73,7 @@ pub fn NavBadge(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: st
 
     const n = count.get();
     return (
-        <span @{allocator} class="adm-nav-badge" hidden={n <= 0}>{n}</span>
+        <span @{allocator} class="kit-count" hidden={n <= 0}>{n}</span>
     );
 }
 
@@ -133,31 +114,34 @@ const feed = struct {
     }
 };
 
-const rail_cookie = "adm_rail";
-
-/// Collapses the sidebar to icons; a cookie keeps the choice across pages.
-pub fn RailToggle(allocator: zx.Allocator) zx.Component {
-    return (
-        <button @{allocator} type="button" class="adm-nav-icon adm-rail-toggle" title="Toggle sidebar" aria-label="Toggle sidebar" onclick={toggleRail}>
-            {ui.icon(allocator, .panel_left)}
-        </button>
-    );
+// The layout stays mounted across segment navigations, so the crumb follows the URL itself.
+pub fn Crumb(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { path: []const u8 }) zx.Component {
+    const label = hooks.state([]const u8, crumb(props.path));
+    if (comptime zx.platform.role == .client) location.watch(label);
+    return (<span @{allocator} class="kit-muted">{label.get()}</span>);
 }
 
-fn toggleRail() void {
-    const web = zx.client.web;
-    const doc = web.document();
-    defer doc.deinit();
-    const shell = doc.querySelector(".adm") orelse return;
-    defer shell.deinit();
-    const on = shell.classList().toggle("adm-rail", null);
-    doc.setCookie(if (on) rail_cookie ++ "=1; path=/admin; max-age=31536000; samesite=lax" else rail_cookie ++ "=; path=/admin; max-age=0");
-}
+const location = struct {
+    const js = zx.client.js;
+    var label: ?*zx.State([]const u8) = null;
 
-fn isUnder(path: []const u8, prefix: []const u8) bool {
-    if (!std.mem.startsWith(u8, path, prefix)) return false;
-    return path.len == prefix.len or path[prefix.len] == '/';
-}
+    fn watch(state: *zx.State([]const u8)) void {
+        defer label = state;
+        if (label != null) return;
+        const navigation = js.global.get(js.Object, "navigation") catch return;
+        defer navigation.deinit();
+        navigation.call(void, "addEventListener", .{ "navigatesuccess", js.Callback.init(null, onNavigated, .{}) }) catch {};
+    }
+
+    fn onNavigated(_: ?*anyopaque, _: []const js.Value) void {
+        const state = label orelse return;
+        const loc = js.global.get(js.Object, "location") catch return;
+        defer loc.deinit();
+        const path = loc.getAlloc(js.String, zx.allocator, "pathname") catch return;
+        defer zx.allocator.free(path);
+        state.set(crumb(path));
+    }
+};
 
 fn crumb(path: []const u8) []const u8 {
     if (isUnder(path, "/admin/questions")) return "Inbox / Questions";
@@ -176,12 +160,12 @@ fn crumb(path: []const u8) []const u8 {
     return "Overview";
 }
 
-// Keep the admin shell mounted across routes; public pages use Speculation Rules instead.
-pub const options: zx.LayoutOptions = .{ .navigation = .segment };
-
 const std = @import("std");
 const zx = @import("zx");
-const ui = @import("ui.zx");
+const kit = @import("kit");
+const NavLink = kit.shell.NavLink;
+const NavSection = kit.shell.NavSection;
+const isUnder = kit.fmt.isUnder;
 const badges = @import("badges/route.zig");
 const Auth = zx.Auth;
 const adapter = @import("../../auth/adapter.zig");

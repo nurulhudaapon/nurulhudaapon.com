@@ -7,7 +7,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
         <main @allocator={ctx.arena} class="page-inner page-blog">
             <div class="page-inner-content">
                 <div class="page-nav">
-                    <Navbar />
+                    <Navbar path={ctx.request.pathname} />
                 </div>
                 <div class="blog-list">
                     {for (all) |post| (
@@ -29,7 +29,6 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 
 pub const options: zx.PageOptions = .{
     .rendering = .request,
-    .navigation = .segment,
     .caching = .tag("1h"),
 };
 

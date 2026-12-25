@@ -36,6 +36,7 @@ pub const Archive = struct {
     }
 
     fn fromDirectory(allocator: std.mem.Allocator, io: std.Io, dir_path: []const u8) !Archive {
+        if (comptime zx.platform.isWasm()) return error.LocalRepositoryUnsupported;
         var dir = try openDir(io, dir_path, .{ .iterate = true });
         defer dir.close(io);
 
@@ -68,8 +69,9 @@ pub const Archive = struct {
         var window: [std.compress.flate.max_window_len]u8 = undefined;
         var decompress: std.compress.flate.Decompress = .init(&gz_reader, .gzip, &window);
 
-        var file_name_buf: [std.fs.max_path_bytes]u8 = undefined;
-        var link_name_buf: [std.fs.max_path_bytes]u8 = undefined;
+        const max_path = 4096; // std has none for freestanding
+        var file_name_buf: [max_path]u8 = undefined;
+        var link_name_buf: [max_path]u8 = undefined;
         var it = std.tar.Iterator.init(&decompress.reader, .{
             .file_name_buffer = &file_name_buf,
             .link_name_buffer = &link_name_buf,

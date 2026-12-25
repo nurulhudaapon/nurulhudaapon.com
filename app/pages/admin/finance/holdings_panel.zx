@@ -12,13 +12,13 @@ pub fn HoldingsPanel(allocator: zx.Allocator, props: struct { loading: bool }) z
             {if (holdings.len == 0 and cash.len == 0) (
                 <span></span>
             ) else (
-                <section class="adm-card">
-                    <div class="adm-section-head">
+                <section class="kit-card">
+                    <div class="kit-card-head">
                         <span>Top holdings</span>
-                        <span class="adm-hint">{summary(allocator, holdings, cash)}</span>
+                        <span class="kit-hint">{summary(allocator, holdings, cash)}</span>
                     </div>
-                    <div class="adm-table-wrap">
-                        <table class="adm-table">
+                    <div class="kit-table-wrap">
+                        <table class="kit-table">
                             <Head />
                             <tbody>
                                 {for (holdings) |h| (
@@ -57,13 +57,13 @@ pub fn HoldingsPanel(allocator: zx.Allocator, props: struct { loading: bool }) z
 fn Skeleton(allocator: zx.Allocator) zx.Component {
     return (
         <div @allocator={allocator}>
-            <section class="adm-card">
-                <div class="adm-section-head">
+            <section class="kit-card">
+                <div class="kit-card-head">
                     <span>Top holdings</span>
-                    <span class="adm-hint">From IBKR Flex</span>
+                    <span class="kit-hint">From IBKR Flex</span>
                 </div>
-                <div class="adm-table-wrap">
-                    <table class="adm-table">
+                <div class="kit-table-wrap">
+                    <table class="kit-table">
                         <Head />
                         <tbody>
                             {for (skeleton_rows) |_| (

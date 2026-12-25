@@ -1,4 +1,5 @@
 const std = @import("std");
+const lang = @import("lang");
 const ts = @import("tree_sitter");
 
 const Grammar = struct {
@@ -7,27 +8,26 @@ const Grammar = struct {
     highlights: []const u8,
 };
 
-extern fn tree_sitter_zx() callconv(.c) *const anyopaque;
 extern fn tree_sitter_javascript() callconv(.c) *const anyopaque;
 extern fn tree_sitter_typescript() callconv(.c) *const anyopaque;
-extern fn tree_sitter_zig() callconv(.c) *const anyopaque;
 extern fn tree_sitter_bash() callconv(.c) *const anyopaque;
 extern fn tree_sitter_json() callconv(.c) *const anyopaque;
 
 const grammars = [_]Grammar{
-    .{ .names = &.{"zx"}, .language = tree_sitter_zx, .highlights = @embedFile("zx.scm") },
     // TypeScript's query extends JavaScript's; later patterns win.
     .{ .names = &.{ "ts", "typescript" }, .language = tree_sitter_typescript, .highlights = @embedFile("javascript.scm") ++ @embedFile("typescript.scm") },
     .{ .names = &.{ "js", "javascript", "jsx" }, .language = tree_sitter_javascript, .highlights = @embedFile("javascript.scm") },
-    .{ .names = &.{"zig"}, .language = tree_sitter_zig, .highlights = @embedFile("zig.scm") },
     .{ .names = &.{ "sh", "bash", "shell" }, .language = tree_sitter_bash, .highlights = @embedFile("bash.scm") },
     .{ .names = &.{"json"}, .language = tree_sitter_json, .highlights = @embedFile("json.scm") },
 };
 
 var queries: [grammars.len]std.atomic.Value(?*ts.Query) = @splat(.init(null));
 
-pub fn html(allocator: std.mem.Allocator, lang: []const u8, source: []const u8) !?[]u8 {
-    const index = find(lang) orelse return null;
+pub fn html(allocator: std.mem.Allocator, name: []const u8, source: []const u8) !?[]u8 {
+    for ([_][]const u8{ "zx", "zig" }) |zig_name| {
+        if (std.ascii.eqlIgnoreCase(name, zig_name)) return try lang.Highlight.html(allocator, source, .{ .class_prefix = "hl-" });
+    }
+    const index = find(name) orelse return null;
     const language = ts.Language.fromRaw(grammars[index].language());
     const query = try getQuery(index, language);
 
@@ -46,12 +46,12 @@ pub fn html(allocator: std.mem.Allocator, lang: []const u8, source: []const u8) 
     while (cursor.nextCapture()) |next| {
         const index_in_match, const match = next;
         const capture = match.captures[index_in_match];
-        const name = query.captureNameForId(capture.index) orelse continue;
-        if (name[0] == '_' or isMeta(name)) continue;
+        const capture_name = query.captureNameForId(capture.index) orelse continue;
+        if (capture_name[0] == '_' or isMeta(capture_name)) continue;
         if (!predicatesHold(query, match, source)) continue;
         const start = capture.node.startByte();
         const end = capture.node.endByte();
-        if (end > start) try spans.append(allocator, .{ .start = start, .end = end, .pattern = match.pattern_index, .name = name });
+        if (end > start) try spans.append(allocator, .{ .start = start, .end = end, .pattern = match.pattern_index, .name = capture_name });
     }
     std.mem.sort(Span, spans.items, {}, Span.lessThan);
 
@@ -61,9 +61,9 @@ pub fn html(allocator: std.mem.Allocator, lang: []const u8, source: []const u8) 
     return try out.toOwnedSlice(allocator);
 }
 
-fn find(lang: []const u8) ?usize {
+fn find(name: []const u8) ?usize {
     for (grammars, 0..) |g, i| {
-        for (g.names) |n| if (std.ascii.eqlIgnoreCase(n, lang)) return i;
+        for (g.names) |n| if (std.ascii.eqlIgnoreCase(n, name)) return i;
     }
     return null;
 }

@@ -1,17 +1,19 @@
 const std = @import("std");
 
-/// tree-sitter highlighting for the languages the blog uses. Called from the root
-/// `build.zig`, so ziex and the grammars come from the root `build.zig.zon`.
+/// Highlighting for the languages the blog uses: ZX and Zig with ziex, the rest with
+/// tree-sitter. Called from the root `build.zig`, so both come from its `build.zig.zon`.
 pub fn addHighlight(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std.builtin.OptimizeMode) *std.Build.Module {
-    const ziex = b.dependency("ziex", .{});
-    const tree_sitter = ziex.builder.dependency("tree_sitter", .{ .target = target, .optimize = optimize });
+    const lang = b.createModule(.{
+        .root_source_file = b.dependency("ziex", .{}).path("src/lang.zig"),
+        .target = target,
+        .optimize = optimize,
+    });
+    const tree_sitter = b.dependency("tree_sitter", .{ .target = target, .optimize = optimize });
 
     const Grammar = struct { name: []const u8, root: std.Build.LazyPath, src: []const u8 = "src", scanner: bool = false };
     const grammars = [_]Grammar{
-        .{ .name = "zx", .root = ziex.path("pkg/tree-sitter-zx") },
         .{ .name = "javascript", .root = b.dependency("tree_sitter_javascript", .{}).path(""), .scanner = true },
         .{ .name = "typescript", .root = b.dependency("tree_sitter_typescript", .{}).path(""), .src = "typescript/src", .scanner = true },
-        .{ .name = "zig", .root = b.dependency("tree_sitter_zig", .{}).path("") },
         .{ .name = "bash", .root = b.dependency("tree_sitter_bash", .{}).path(""), .scanner = true },
         .{ .name = "json", .root = b.dependency("tree_sitter_json", .{}).path("") },
     };
@@ -29,7 +31,10 @@ pub fn addHighlight(b: *std.Build, target: std.Build.ResolvedTarget, optimize: s
         .root_source_file = wf.addCopyFile(b.path("app/lib/highlight/root.zig"), "root.zig"),
         .target = target,
         .optimize = optimize,
-        .imports = &.{.{ .name = "tree_sitter", .module = tree_sitter.module("tree_sitter") }},
+        .imports = &.{
+            .{ .name = "lang", .module = lang },
+            .{ .name = "tree_sitter", .module = tree_sitter.module("tree_sitter") },
+        },
     });
     mod.linkLibrary(c);
     for (grammars) |g| {

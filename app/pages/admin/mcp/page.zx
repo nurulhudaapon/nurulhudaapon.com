@@ -11,7 +11,7 @@ pub fn Page(ctx: zx.PageContext, _: void, signed_in: ?Auth.Account) !zx.Componen
     const state = if (request) |r| r.state orelse "" else "";
     const resource = if (request) |r| r.resource orelse "" else "";
 
-    const flash = ui.flashFrom(ctx.request.query, &.{
+    const flash = kit.Flash.fromQuery(ctx.request.query, &.{
         .{ "denied", "Access denied. The MCP client was not authorized." },
         .{ "missing", "No pending MCP authorization request. Start from an MCP client." },
         .{ "failed", "Something went wrong issuing the authorization code." },
@@ -22,18 +22,18 @@ pub fn Page(ctx: zx.PageContext, _: void, signed_in: ?Auth.Account) !zx.Componen
 
     return (
         <div @allocator={ctx.arena}>
-            <ui.PageHeader title="MCP consent" description="Approve an MCP client. Cloudflare Access already authenticated you." />
-            <ui.FlashBanner flash={flash} />
+            <kit.PageHeader title="MCP consent" description="Approve an MCP client. Cloudflare Access already authenticated you." />
+            <kit.FlashAlert flash={flash} />
 
             {if (!has_request) (
-                <div class="adm-card">
-                    <ui.Empty text="No pending authorization. When a client connects to /mcp, you’ll land here to approve it." />
-                    <p class="adm-hint" style="margin-top:1rem">
+                <div class="kit-card">
+                    <kit.Empty text="No pending authorization. When a client connects to /mcp, you’ll land here to approve it." />
+                    <p class="kit-hint" style="margin-top:1rem">
                         Enable MCP under <a href="/admin/settings">Settings</a> first. Endpoint: <code>/mcp</code>
                     </p>
                 </div>
             ) else (
-                <form method="post" action="/admin/mcp" class="adm-card adm-settings">
+                <form method="post" action="/admin/mcp" class="kit-card adm-settings">
                     <input type="hidden" name="response_type" value="code" />
                     <input type="hidden" name="client_id" value={client_id} />
                     <input type="hidden" name="redirect_uri" value={redirect_uri} />
@@ -45,38 +45,38 @@ pub fn Page(ctx: zx.PageContext, _: void, signed_in: ?Auth.Account) !zx.Componen
 
                     <div class="adm-settings-row">
                         <div>
-                            <p class="adm-label">Client</p>
-                            <p class="adm-hint">This MCP client is requesting access to your site’s MCP server.</p>
+                            <p class="kit-label">Client</p>
+                            <p class="kit-hint">This MCP client is requesting access to your site’s MCP server.</p>
                         </div>
                         <div class="adm-stack-fields">
-                            <div class="adm-field">
-                                <span class="adm-label">name</span>
-                                <p class="adm-hint">{client_name}</p>
+                            <div class="kit-field">
+                                <span class="kit-label">name</span>
+                                <p class="kit-hint">{client_name}</p>
                             </div>
-                            <div class="adm-field">
-                                <span class="adm-label">client_id</span>
-                                <p class="adm-hint"><code>{client_id}</code></p>
+                            <div class="kit-field">
+                                <span class="kit-label">client_id</span>
+                                <p class="kit-hint"><code>{client_id}</code></p>
                             </div>
-                            <div class="adm-field">
-                                <span class="adm-label">redirect_uri</span>
-                                <p class="adm-hint"><code>{redirect_uri}</code></p>
+                            <div class="kit-field">
+                                <span class="kit-label">redirect_uri</span>
+                                <p class="kit-hint"><code>{redirect_uri}</code></p>
                             </div>
-                            <div class="adm-field">
-                                <span class="adm-label">scope</span>
-                                <p class="adm-hint"><code>{scope}</code></p>
+                            <div class="kit-field">
+                                <span class="kit-label">scope</span>
+                                <p class="kit-hint"><code>{scope}</code></p>
                             </div>
                             {if (resource.len > 0) (
-                                <div class="adm-field">
-                                    <span class="adm-label">resource</span>
-                                    <p class="adm-hint"><code>{resource}</code></p>
+                                <div class="kit-field">
+                                    <span class="kit-label">resource</span>
+                                    <p class="kit-hint"><code>{resource}</code></p>
                                 </div>
                             )}
                         </div>
                     </div>
 
                     <div class="adm-settings-foot">
-                        <button class="adm-btn adm-btn-ghost" type="submit" name="action" value="deny">Deny</button>
-                        <button class="adm-btn adm-btn-primary" type="submit" name="action" value="approve">Approve</button>
+                        <kit.Button variant={.ghost} type={.submit} name="action" value="deny">Deny</kit.Button>
+                        <kit.Button variant={.primary} type={.submit} name="action" value="approve">Approve</kit.Button>
                     </div>
                 </form>
             )}
@@ -110,6 +110,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../ui.zx");
 const store = @import("../../../mcp/store.zig");
 const Auth = zx.Auth;

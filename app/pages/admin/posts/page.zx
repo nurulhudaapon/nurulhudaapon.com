@@ -40,7 +40,7 @@ const Row = struct {
 /// Repository paths published here but not committed yet; a sync sets it back.
 const Sync = struct {
     pending: []const []const u8 = &.{},
-    notice: ?ui.Flash = null,
+    notice: ?kit.Flash = null,
 };
 
 pub fn PostList(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
@@ -60,27 +60,27 @@ pub fn PostList(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
         <div @allocator={alloc} class="adm-page-fill">
             <div class="adm-toolbar">
                 <div class="adm-toolbar-main">
-                    <h1 class="adm-page-title">Posts</h1>
+                    <h1 class="kit-page-title">Posts</h1>
                     <div class="adm-page-actions">
-                        <button type="button" class="adm-btn adm-btn-ghost" title="Sync to git" onclick={openSync}>
-                            {ui.icon(alloc, .refresh)}
+                        <button type="button" class="kit-btn kit-btn-ghost" title="Sync to git" onclick={openSync}>
+                            <kit.Icon name={.refresh_cw} />
                             {if (s.pending.len > 0) alloc.print("Sync {d}", .{s.pending.len}) catch "Sync" else "Synced"}
                         </button>
-                        <a class="adm-btn adm-btn-primary" href="/admin/posts/new">{ui.icon(alloc, .plus)} New post</a>
+                        <kit.Button variant={.primary} href="/admin/posts/new"><kit.Icon name={.plus} /> New post</kit.Button>
                     </div>
                 </div>
-                <p class="adm-page-desc">Markdown files in the blog's git repository. Publishing makes a post live here; syncing commits published posts and their images to git.</p>
+                <p class="kit-page-sub">Markdown files in the blog's git repository. Publishing makes a post live here; syncing commits published posts and their images to git.</p>
             </div>
-            <ui.FlashBanner flash={s.notice} />
+            <kit.FlashAlert flash={s.notice} />
 
             <dialog id="sync-dialog" class="adm-dialog" aria-labelledby="sync-title">
                 <form action={sync_action} class="adm-dialog-body">
                     <h2 id="sync-title" class="adm-dialog-title">Sync to git</h2>
                     {if (props.warning.len > 0) (
-                        <p class="adm-flash adm-flash-warn" role="note">{props.warning}</p>
+                        <p class="kit-alert is-warn" role="note">{props.warning}</p>
                     )}
                     {if (s.pending.len == 0) (
-                        <p class="adm-page-desc">Everything is in sync.</p>
+                        <p class="kit-page-sub">Everything is in sync.</p>
                     ) else (
                         <ul class="adm-dialog-list">
                             {for (s.pending) |path| (
@@ -88,21 +88,20 @@ pub fn PostList(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
                             )}
                         </ul>
                     )}
-                    <label class="adm-field">
-                        <span class="adm-label">Commit message</span>
-                        <textarea class="adm-textarea" name="message" rows="3" required disabled={sync_action.pending}>Update blog</textarea>
-                    </label>
+                    <kit.Field label="Commit message">
+                        <textarea class="kit-textarea" name="message" rows="3" required disabled={sync_action.pending}>Update blog</textarea>
+                    </kit.Field>
                     <div class="adm-dialog-actions">
-                        <button type="button" class="adm-btn adm-btn-ghost" disabled={sync_action.pending} onclick={closeSync}>Cancel</button>
-                        <button type="submit" class="adm-btn adm-btn-primary" disabled={sync_action.pending or !can_sync}>
+                        <button type="button" class="kit-btn kit-btn-ghost" disabled={sync_action.pending} onclick={closeSync}>Cancel</button>
+                        <kit.Button variant={.primary} type={.submit} disabled={sync_action.pending or !can_sync}>
                             {if (sync_action.pending) "Syncing…" else "Commit and sync"}
-                        </button>
+                        </kit.Button>
                     </div>
                 </form>
             </dialog>
 
-            <div class="adm-card adm-scroll">
-                <table class="adm-table">
+            <div class="kit-card adm-scroll">
+                <table class="kit-table">
                     <thead>
                         <tr>
                             <th>Title</th>
@@ -118,7 +117,7 @@ pub fn PostList(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
                                     <a class="adm-table-title" href=`/admin/posts/{slug}`>{slug}</a>
                                     <span class="adm-table-sub">Not published yet</span>
                                 </td>
-                                <td><span class="adm-badge adm-badge-accent">Draft</span></td>
+                                <td><kit.Badge variant={.primary}>Draft</kit.Badge></td>
                                 <td class="adm-hide-sm">-</td>
                                 <td class="adm-hide-sm">-</td>
                             </tr>
@@ -130,9 +129,9 @@ pub fn PostList(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
                                     <span class="adm-table-sub">{p.path}</span>
                                 </td>
                                 <td>
-                                    <span class={if (p.draft) "adm-badge" else "adm-badge adm-badge-ok"}>{if (p.draft) "Draft" else "Published"}</span>
+                                    <span class={if (p.draft) "kit-badge" else "kit-badge is-ok"}>{if (p.draft) "Draft" else "Published"}</span>
                                     {if (contains(s.pending, p.path)) (
-                                        <span class="adm-badge adm-badge-accent" title="Published here, not committed to git yet">Unsynced</span>
+                                        <span class="kit-badge is-primary" title="Published here, not committed to git yet">Unsynced</span>
                                     )}
                                 </td>
                                 <td class="adm-hide-sm">{if (p.date.len > 0) p.date else "-"}</td>
@@ -164,7 +163,7 @@ pub fn sync(a: *zx.server.Action, st: *zx.State(Sync)) void {
     st.set(next);
 }
 
-fn commit(a: *zx.server.Action, next: *Sync) !ui.Flash {
+fn commit(a: *zx.server.Action, next: *Sync) !kit.Flash {
     const synced = try publishing.sync(a.arena, a.io, a.request.form().get("message") orelse "");
     next.pending = &.{};
     if (synced.posts == 0) return .{ .kind = .ok, .text = "Everything is in sync." };
@@ -209,6 +208,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const web = zx.client.web;
 const ui = @import("../ui.zx");
 const blog = @import("../../../blog.zig");

@@ -7,11 +7,11 @@ pub fn Kpis(allocator: zx.Allocator, io: std.Io, props: struct { loading: bool }
     return (
         <div @allocator={arena} class="adm-kpis-pair">
             <div class="adm-kpi">
-                <p class="adm-label">Invested</p>
+                <p class="kit-label">Invested</p>
                 <p class="adm-kpi-val">
                     {if (summary) |s| finance.format.money(arena, s.invested_total, "USD") else "…"}
                 </p>
-                <p class="adm-hint">
+                <p class="kit-hint">
                     {if (summary) |s| (
                         <span>{s.holding_count} holdings</span>
                     ) else (
@@ -20,11 +20,11 @@ pub fn Kpis(allocator: zx.Allocator, io: std.Io, props: struct { loading: bool }
                 </p>
             </div>
             <div class="adm-kpi">
-                <p class="adm-label">Cash</p>
+                <p class="kit-label">Cash</p>
                 <p class="adm-kpi-val">
                     {if (summary) |s| finance.format.money(arena, s.cash_total, "USD") else "…"}
                 </p>
-                <p class="adm-hint">
+                <p class="kit-hint">
                     {if (summary) |s| (
                         <span>
                             {s.account_count} accounts

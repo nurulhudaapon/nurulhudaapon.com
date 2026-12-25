@@ -20,6 +20,9 @@
 			"bucket_name": "nurulhudaapon"
 		}
 	],
+	"vars": {
+		"DATABASE_URL": "binding://DB"
+	},
 	"d1_databases": [
 		{
 			"binding": "DB",
@@ -45,7 +48,7 @@
 	},
 	"build": {
 		"watch_dir": "./app",
-		"command": "zig build zx -- build --target wasm32-wasi --release small --prerender",
+		"command": "zig build zx -- build --target wasm32-freestanding --release small --prerender",
 	},
 	"assets": {
 		"directory": "./zig-out/static",

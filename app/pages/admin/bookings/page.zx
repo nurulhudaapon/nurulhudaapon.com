@@ -17,7 +17,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
     const records = try booking.list(ctx.arena, filter, 200, now);
     const default_url = settings.meetingUrl(ctx.arena) orelse "";
-    const flash = ui.flashFrom(ctx.request.query, &.{
+    const flash = kit.Flash.fromQuery(ctx.request.query, &.{
         .{ "link", "Meeting link updated. The /meet link in the invite now redirects there." },
         .{ "link_reset", "Meeting link reset to your default." },
         .{ "cancelled", "Booking cancelled. The calendar event was removed and the slot is open again." },
@@ -25,19 +25,19 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
         .{ "not_found", "That booking no longer exists or was already cancelled." },
         .{ "failed", "Something went wrong. Check the server logs." },
     });
-    const tabs = try ui.filterTabs(ctx.arena, "/admin/bookings", filter, booking.counts(ctx.arena, now));
+    const tabs = try kit.tabs.fromEnum(ctx.arena, "/admin/bookings?filter=", filter, booking.counts(ctx.arena, now));
 
     return (
         <div @allocator={ctx.arena}>
-            <ui.PageHeader title="Bookings" description="Meetings booked through /schedule. Times are in Asia/Dhaka (GMT+6) and follow changes made in your calendar." />
-            <ui.FlashBanner flash={flash} />
-            <ui.Tabs tabs={tabs} />
+            <kit.PageHeader title="Bookings" description="Meetings booked through /schedule. Times are in Asia/Dhaka (GMT+6) and follow changes made in your calendar." />
+            <kit.FlashAlert flash={flash} />
+            <kit.Tabs tabs={tabs} />
             {if (records.len == 0) (
-                <div class="adm-card">
-                    <ui.Empty text={emptyText(filter)} />
+                <div class="kit-card">
+                    <kit.Empty text={emptyText(filter)} />
                 </div>
             ) else (
-                <div class="adm-card adm-list">
+                <div class="kit-card adm-list">
                     {for (records) |r| (
                         <BookingItem r={r} now={now} upcoming={filter == .upcoming} action={back} default_url={default_url} />
                     )}
@@ -83,41 +83,41 @@ fn BookingItem(allocator: zx.Allocator, props: struct {
                     )}
                     {if (link.len > 0 and r.cancelled_at == null) (
                         <div class="adm-meta">
-                            {ui.icon(allocator, .video)}
+                            <kit.Icon name={.video} />
                             <a href={link} target="_blank" rel="noopener">{link}</a>
                             {if (r.meet_url != null) (
-                                <span class="adm-badge adm-badge-accent">Custom</span>
+                                <kit.Badge variant={.primary}>Custom</kit.Badge>
                             )}
                         </div>
                     )}
                 </div>
                 {if (r.cancelled_at) |at| (
-                    <span class="adm-badge adm-badge-err">Cancelled {format.ago(allocator, props.now, at)}</span>
+                    <kit.Badge variant={.err}>Cancelled {format.ago(allocator, props.now, at)}</kit.Badge>
                 ) else if (props.upcoming) (
-                    <span class="adm-badge adm-badge-ok">{format.until(allocator, props.now, r.starts_at)}</span>
+                    <kit.Badge variant={.ok}>{format.until(allocator, props.now, r.starts_at)}</kit.Badge>
                 )}
             </div>
             {if (props.upcoming) (
                 <div class="adm-actions">
                     <details class="adm-disclosure">
-                        <summary class="adm-btn">{ui.icon(allocator, .video)} Meeting link</summary>
-                        <form method="post" action={props.action} class="adm-disclosure-panel adm-field">
+                        <summary class="kit-btn"><kit.Icon name={.video} /> Meeting link</summary>
+                        <form method="post" action={props.action} class="adm-disclosure-panel kit-field">
                             <input type="hidden" name="id" value={r.id} />
-                            <label class="adm-label" for={r.id}>Custom link for this meeting</label>
+                            <label class="kit-label" for={r.id}>Custom link for this meeting</label>
                             <div class="adm-url-row">
-                                <input class="adm-input" id={r.id} type="url" name="meet_url" value={r.meet_url orelse ""} placeholder={placeholder} />
-                                <button class="adm-btn adm-btn-primary" type="submit" name="action" value="link">Save</button>
+                                <input class="kit-input" id={r.id} type="url" name="meet_url" value={r.meet_url orelse ""} placeholder={placeholder} />
+                                <kit.Button variant={.primary} type={.submit} name="action" value="link">Save</kit.Button>
                             </div>
-                            <p class="adm-hint">The invite links to /meet, which redirects here. Leave empty to use your default link.</p>
+                            <p class="kit-hint">The invite links to /meet, which redirects here. Leave empty to use your default link.</p>
                         </form>
                     </details>
                     <details class="adm-disclosure">
-                        <summary class="adm-btn adm-btn-danger">Cancel booking</summary>
-                        <form method="post" action={props.action} class="adm-disclosure-panel adm-field">
+                        <summary class="kit-btn kit-btn-danger">Cancel booking</summary>
+                        <form method="post" action={props.action} class="adm-disclosure-panel kit-field">
                             <input type="hidden" name="id" value={r.id} />
                             <p>This removes the event from your calendar. iCloud emails {r.name} a cancellation and the slot opens up again.</p>
                             <div>
-                                <button class="adm-btn adm-btn-danger-solid" type="submit" name="action" value="cancel">Cancel meeting with {r.name}</button>
+                                <kit.Button variant={.primary} danger={true} type={.submit} name="action" value="cancel">Cancel meeting with {r.name}</kit.Button>
                             </div>
                         </form>
                     </details>
@@ -156,6 +156,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../ui.zx");
 const format = @import("../format.zig");
 const booking = @import("../../../schedule.zig").booking;

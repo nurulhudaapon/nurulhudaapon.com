@@ -18,7 +18,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     const edit_id = std.fmt.parseInt(i64, ctx.request.query.get("edit") orelse "", 10) catch 0;
     const editing = if (edit_id > 0) try finance.zakat.get(ctx.arena, edit_id) else null;
     const this_year = yearOf(std.Io.Timestamp.now(ctx.io, .real).toSeconds());
-    const flash = ui.flashFrom(ctx.request.query, &.{
+    const flash = kit.Flash.fromQuery(ctx.request.query, &.{
         .{ "saved", "Zakat entry saved." },
         .{ "deleted", "Zakat entry removed." },
         .{ "invalid", "Year, amount, and currency are required." },
@@ -28,80 +28,76 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     return (
         <div @allocator={ctx.arena}>
             <Header title="Zakat" current={.zakat}>Record zakat paid by year. Estimate is 2.5% of net worth.</Header>
-            <ui.FlashBanner flash={flash} />
+            <kit.FlashAlert flash={flash} />
 
             <div class="adm-kpis">
                 <div class="adm-kpi">
-                    <p class="adm-label">Net worth</p>
+                    <p class="kit-label">Net worth</p>
                     <p class="adm-kpi-val">{finance.format.money(ctx.arena, data.net_worth, "USD")}</p>
-                    <p class="adm-hint">{finance.format.money(ctx.arena, data.net_worth_bdt, "BDT")}</p>
+                    <p class="kit-hint">{finance.format.money(ctx.arena, data.net_worth_bdt, "BDT")}</p>
                 </div>
                 <div class="adm-kpi">
-                    <p class="adm-label">Est. zakat (2.5%)</p>
+                    <p class="kit-label">Est. zakat (2.5%)</p>
                     <p class="adm-kpi-val">{finance.format.money(ctx.arena, due, "USD")}</p>
-                    <p class="adm-hint">{finance.format.money(ctx.arena, due * data.usd_bdt_rate, "BDT")}</p>
+                    <p class="kit-hint">{finance.format.money(ctx.arena, due * data.usd_bdt_rate, "BDT")}</p>
                 </div>
                 <div class="adm-kpi">
-                    <p class="adm-label">Gold held</p>
+                    <p class="kit-label">Gold held</p>
                     <p class="adm-kpi-val">{finance.format.money(ctx.arena, gold_g, "XAU")}</p>
-                    <p class="adm-hint">
+                    <p class="kit-hint">
                         Gold nisab {finance.format.money(ctx.arena, finance.zakat.gold_nisab_grams, "XAU")}
                         · {if (gold_g >= finance.zakat.gold_nisab_grams) "at/above gold nisab" else "below gold nisab (wealth may still qualify)"}
                     </p>
                 </div>
             </div>
 
-            <section class="adm-card adm-settings adm-card-gap">
-                <div class="adm-section-head">
+            <section class="kit-card adm-settings adm-card-gap">
+                <div class="kit-card-head">
                     <span>{if (editing != null) "Edit entry" else "Add year"}</span>
                 </div>
                 <form method="post" action="/admin/finance/zakat" class="adm-settings-row">
                     <input type="hidden" name="id" value={if (editing) |e| e.id else 0} />
                     <div class="adm-invest-grid" style="width:100%">
-                        <div class="adm-field">
-                            <label class="adm-label">Year</label>
-                            <input class="adm-input" type="number" name="year" min="1900" max="2100" required value={if (editing) |e| e.year else this_year} />
-                        </div>
-                        <div class="adm-field">
-                            <label class="adm-label">Amount paid</label>
-                            <input class="adm-input" type="number" name="amount" min="0" step="0.01" required value={if (editing) |e| e.amount else due} />
-                        </div>
-                        <div class="adm-field">
-                            <label class="adm-label">Currency</label>
-                            <select class="adm-select" name="currency">
+                        <kit.Field label="Year">
+                            <input class="kit-input" type="number" name="year" min="1900" max="2100" required value={if (editing) |e| e.year else this_year} />
+                        </kit.Field>
+                        <kit.Field label="Amount paid">
+                            <input class="kit-input" type="number" name="amount" min="0" step="0.01" required value={if (editing) |e| e.amount else due} />
+                        </kit.Field>
+                        <kit.Field label="Currency">
+                            <select class="kit-select" name="currency">
                                 {for (currencies) |c| (
                                     <option value={c} selected={editingCurrency(editing, c)}>{c}</option>
                                 )}
                             </select>
-                        </div>
-                        <div class="adm-field">
-                            <label class="adm-label">Paid on</label>
-                            <input class="adm-input" type="date" name="paid_on" value={if (editing) |e| e.paid_on orelse "" else ""} />
-                        </div>
-                        <div class="adm-field" style="grid-column:1 / -1">
-                            <label class="adm-label">Notes</label>
-                            <input class="adm-input" name="notes" value={if (editing) |e| e.notes orelse "" else ""} placeholder="Optional - Hijri year, method, etc." />
+                        </kit.Field>
+                        <kit.Field label="Paid on">
+                            <input class="kit-input" type="date" name="paid_on" value={if (editing) |e| e.paid_on orelse "" else ""} />
+                        </kit.Field>
+                        <div class="kit-field" style="grid-column:1 / -1">
+                            <label class="kit-label">Notes</label>
+                            <input class="kit-input" name="notes" value={if (editing) |e| e.notes orelse "" else ""} placeholder="Optional - Hijri year, method, etc." />
                         </div>
                     </div>
                     <div class="adm-inline-fields" style="align-items:flex-end;margin-top:0.75rem">
-                        <button class="adm-btn adm-btn-primary" type="submit" name="action" value="save">{if (editing != null) "Update" else "Save"}</button>
+                        <kit.Button variant={.primary} type={.submit} name="action" value="save">{if (editing != null) "Update" else "Save"}</kit.Button>
                         {if (editing != null) (
-                            <a class="adm-btn adm-btn-ghost" href="/admin/finance/zakat">Cancel</a>
+                            <kit.Button variant={.ghost} href="/admin/finance/zakat">Cancel</kit.Button>
                         )}
                     </div>
                 </form>
             </section>
 
-            <section class="adm-card">
-                <div class="adm-section-head">
+            <section class="kit-card">
+                <div class="kit-card-head">
                     <span>Previous years</span>
-                    <span class="adm-hint">{entries.len} recorded</span>
+                    <span class="kit-hint">{entries.len} recorded</span>
                 </div>
                 {if (entries.len == 0) (
-                    <div class="adm-card-pad"><ui.Empty text="No zakat entries yet." /></div>
+                    <div class="kit-card-body"><kit.Empty text="No zakat entries yet." /></div>
                 ) else (
-                    <div class="adm-table-wrap">
-                        <table class="adm-table">
+                    <div class="kit-table-wrap">
+                        <table class="kit-table">
                             <thead>
                                 <tr>
                                     <th>Year</th>
@@ -120,10 +116,10 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
                                         <td class="adm-hide-sm">{e.notes orelse "-"}</td>
                                         <td>
                                             <div class="adm-inline-fields" style="justify-content:flex-end">
-                                                <a class="adm-btn adm-btn-ghost" href={try ctx.arena.print("/admin/finance/zakat?edit={d}", .{e.id})}>Edit</a>
+                                                <kit.Button variant={.ghost} href={try ctx.arena.print("/admin/finance/zakat?edit={d}", .{e.id})}>Edit</kit.Button>
                                                 <form method="post" action="/admin/finance/zakat" class="adm-inline">
                                                     <input type="hidden" name="id" value={e.id} />
-                                                    <button class="adm-btn adm-btn-ghost adm-btn-danger" type="submit" name="action" value="delete">Delete</button>
+                                                    <kit.Button variant={.ghost} danger={true} type={.submit} name="action" value="delete">Delete</kit.Button>
                                                 </form>
                                             </div>
                                         </td>
@@ -179,6 +175,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../../ui.zx");
 const finance = @import("../../../../finance.zig");
 const shared = @import("../view.zig");

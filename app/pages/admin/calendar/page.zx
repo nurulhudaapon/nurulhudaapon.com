@@ -31,27 +31,27 @@ pub fn WeekView(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: st
         syncUrl(state.href);
         background.run(io, cal, state);
     }
-    const flash: ?ui.Flash = if (state.err.len > 0) .{ .kind = .err, .text = state.err } else null;
+    const flash: ?kit.Flash = if (state.err.len > 0) .{ .kind = .err, .text = state.err } else null;
 
     return (
         <div @allocator={alloc} class="adm-cal-page">
             <div class="adm-cal-fit">
                 {if (flash != null) (
-                    <ui.FlashBanner flash={flash} />
+                    <kit.FlashAlert flash={flash} />
                 )}
                 {if (!state.has_calendars) (
-                    <div class="adm-card adm-card-gap">
-                        <p class="adm-empty">No calendars yet. <a href="/admin/calendar/sources">Sync your iCloud calendars or add an iCal link</a>.</p>
+                    <div class="kit-card adm-card-gap">
+                        <p class="kit-empty">No calendars yet. <a href="/admin/calendar/sources">Sync your iCloud calendars or add an iCal link</a>.</p>
                     </div>
                 )}
 
                 <div class="adm-cal-body" aria-busy={if (state.loading) "true" else "false"}>
-                    <section class="adm-card adm-cal-bar">
+                    <section class="kit-card adm-cal-bar">
                         <div class="adm-cal-bar-row">
                             <div class="adm-cal-nav">
-                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" title="Previous week" aria-label="Previous week" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goPrev, .{cal})}>{ui.icon(alloc, .arrow_left)}</button>
-                                <button type="button" class="adm-btn adm-btn-ghost" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goToday, .{cal})}>Today</button>
-                                <button type="button" class="adm-btn adm-btn-ghost adm-btn-icon" title="Next week" aria-label="Next week" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goNext, .{cal})}>{ui.icon(alloc, .chevron_right)}</button>
+                                <button type="button" class="kit-btn kit-btn-ghost kit-btn-icon" title="Previous week" aria-label="Previous week" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goPrev, .{cal})}><kit.Icon name={.arrow_left} /></button>
+                                <button type="button" class="kit-btn kit-btn-ghost" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goToday, .{cal})}>Today</button>
+                                <button type="button" class="kit-btn kit-btn-ghost kit-btn-icon" title="Next week" aria-label="Next week" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goNext, .{cal})}><kit.Icon name={.chevron_right} /></button>
                                 <span
                                     class={if (syncing) "adm-cal-range adm-cal-syncing" else "adm-cal-range"}
                                     title={alloc.print("{s} ({s}){s}", .{ slots.config.timezone, slots.config.timezone_label, if (syncing) " · updating from your calendars" else "" }) catch ""}
@@ -59,32 +59,32 @@ pub fn WeekView(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: st
                             </div>
                             <div class="adm-cal-stats">
                                 <span class="adm-cal-stat" title={v.busy_hint}>
-                                    <span class="adm-hint">Busy</span>
+                                    <span class="kit-hint">Busy</span>
                                     <strong>{v.busy_total}</strong>
                                 </span>
                                 <span class="adm-cal-stat" title={alloc.print("of {s} in working hours", .{v.capacity}) catch ""}>
-                                    <span class="adm-hint">Free</span>
+                                    <span class="kit-hint">Free</span>
                                     <strong>{v.free_total}</strong>
-                                    <span class="adm-hint">of {v.capacity}</span>
+                                    <span class="kit-hint">of {v.capacity}</span>
                                 </span>
                                 <span class="adm-cal-stat" title={alloc.print("{s} busy inside working hours", .{v.busy_work}) catch ""}>
-                                    <span class="adm-hint">Booked</span>
+                                    <span class="kit-hint">Booked</span>
                                     <strong>{v.load_pct}</strong>
                                 </span>
                             </div>
                             <div class="adm-cal-tools">
-                                <button type="button" class={if (syncing) "adm-btn adm-btn-ghost adm-btn-icon adm-btn-busy" else "adm-btn adm-btn-ghost adm-btn-icon"} title="Reload events from your calendars" aria-label="Refresh" aria-busy={if (syncing) "true" else "false"} onclick={hooks.bind(refresh, .{cal})}>{ui.icon(alloc, .refresh)}</button>
-                                <a class="adm-btn adm-btn-ghost adm-btn-icon" href="/admin/calendar/sources" title="Calendars" aria-label="Calendars">{ui.icon(alloc, .settings)}</a>
+                                <button type="button" class={if (syncing) "kit-btn kit-btn-ghost kit-btn-icon adm-btn-busy" else "kit-btn kit-btn-ghost kit-btn-icon"} title="Reload events from your calendars" aria-label="Refresh" aria-busy={if (syncing) "true" else "false"} onclick={hooks.bind(refresh, .{cal})}><kit.Icon name={.refresh_cw} /></button>
+                                <a class="kit-btn kit-btn-ghost kit-btn-icon" href="/admin/calendar/sources" title="Calendars" aria-label="Calendars"><kit.Icon name={.settings} /></a>
                                 <button
                                     type="button"
-                                    class="adm-btn adm-btn-ghost adm-btn-icon adm-cal-expand"
+                                    class="kit-btn kit-btn-ghost kit-btn-icon adm-cal-expand"
                                     title={if (state.alloc_open) "Hide time allocation" else "Show time allocation"}
                                     aria-label="Time allocation"
                                     aria-expanded={if (state.alloc_open) "true" else "false"}
                                     onpointerdown={hooks.bind(openAlloc, .{cal})}
                                     onkeydown={hooks.bind(openAllocKey, .{cal})}
                                     onclick={hooks.bind(toggleAlloc, .{cal})}
-                                >{ui.icon(alloc, .chevron_right)}</button>
+                                ><kit.Icon name={.chevron_right} /></button>
                             </div>
                         </div>
                         {if (state.alloc_open) (
@@ -92,7 +92,7 @@ pub fn WeekView(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: st
                                 {if (state.alloc_loading) (
                                     <span class="adm-skel" style="width:12rem"></span>
                                 ) else if (state.alloc.len == 0) (
-                                    <p class="adm-hint">No timed events this week.</p>
+                                    <p class="kit-hint">No timed events this week.</p>
                                 ) else (
                                     <div class="adm-cal-alloc-list">
                                         {for (state.alloc) |r| (
@@ -101,7 +101,7 @@ pub fn WeekView(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: st
                                                 <span class="adm-cal-alloc-name">{r.name}</span>
                                                 <span class="adm-bar"><span class="adm-fill" style={r.bar}></span></span>
                                                 <strong>{r.hours}</strong>
-                                                <span class="adm-hint">{r.pct}</span>
+                                                <span class="kit-hint">{r.pct}</span>
                                             </div>
                                         )}
                                     </div>
@@ -110,7 +110,7 @@ pub fn WeekView(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: st
                         )}
                     </section>
 
-                    <section class="adm-card adm-cal-card">
+                    <section class="kit-card adm-cal-card">
                         <div class="adm-cal-scroll">
                             <div class="adm-cal" style={v.grid_style}>
                                 <div class="adm-cal-corner"></div>
@@ -378,6 +378,7 @@ pub const options: zx.PageOptions = .{
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../ui.zx");
 const Timer = @import("../timer.zig").Timer;
 const view = @import("view.zig");

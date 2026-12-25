@@ -147,7 +147,7 @@ fn coord(arena: zx.Allocator, v: f64) []const u8 {
 }
 
 fn Empty(allocator: zx.Allocator, props: struct { text: []const u8 }) zx.Component {
-    return (<p @allocator={allocator} class="adm-hint adm-trend-empty">{props.text}</p>);
+    return (<p @allocator={allocator} class="kit-hint adm-trend-empty">{props.text}</p>);
 }
 
 // Same box as a loaded chart so the data swaps in without moving anything.

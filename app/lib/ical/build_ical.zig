@@ -102,9 +102,10 @@ pub fn addLibical(b: *std.Build, target: std.Build.ResolvedTarget, optimize: std
     lib_mod.addIncludePath(src_dir);
     lib_mod.addCSourceFiles(.{ .root = src_dir, .files = &sources, .flags = &flags });
     lib_mod.addCSourceFiles(.{ .root = gen_dir.getDirectory(), .files = generated_sources, .flags = &flags });
-    if (target.result.os.tag == .wasi) {
+    if (target.result.cpu.arch.isWasm()) {
         lib_mod.addCMacro("_WASI_EMULATED_SIGNAL", "1");
         lib_mod.addCMacro("_WASI_EMULATED_PROCESS_CLOCKS", "1");
+        lib_mod.addCSourceFile(.{ .file = b.path("app/lib/ical/wasm.c") });
     }
     const lib = b.addLibrary(.{ .name = "ical", .linkage = .static, .root_module = lib_mod });
 

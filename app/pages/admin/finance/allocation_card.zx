@@ -26,8 +26,8 @@ pub fn AllocationCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
     const shown = if (state.expanded) allocations else allocations[0..@min(allocations.len, preview_len)];
 
     return (
-        <section @allocator={alloc} class="adm-card adm-alloc">
-            <div class="adm-section-head">
+        <section @allocator={alloc} class="kit-card adm-alloc">
+            <div class="kit-card-head">
                 <div class="adm-card-tabs" role="tablist">
                     <button
                         type="button"
@@ -49,13 +49,13 @@ pub fn AllocationCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
                 {if (on_trend and state.loading) (
                     <span class="adm-skel" style="width:9rem"></span>
                 ) else if (on_trend) (
-                    <span class="adm-hint">{state.totals}</span>
+                    <span class="kit-hint">{state.totals}</span>
                 ) else (
-                    <a class="adm-hint" href="/admin/finance/allocation">Edit targets</a>
+                    <a class="kit-hint" href="/admin/finance/allocation">Edit targets</a>
                 )}
             </div>
             <div class="adm-tab-panes">
-                <div class="adm-card-pad adm-trend-pane" aria-hidden={ariaBool(!on_trend)}>
+                <div class="kit-card-body adm-trend-pane" aria-hidden={ariaBool(!on_trend)}>
                     <p class="adm-trend-change">
                         {if (state.loading) (
                             <span class="adm-skel" style="width:14rem"></span>
@@ -72,7 +72,7 @@ pub fn AllocationCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
                 </div>
                 {if (allocations.len == 0) (
                     <div class="adm-alloc-body adm-alloc-empty" aria-hidden={ariaBool(on_trend)}>
-                        <ui.Empty text="No balances yet. Add accounts or sync IBKR." />
+                        <kit.Empty text="No balances yet. Add accounts or sync IBKR." />
                     </div>
                 ) else (
                     <div class="adm-alloc-body" aria-hidden={ariaBool(on_trend)}>
@@ -92,7 +92,7 @@ pub fn AllocationCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
                                 )}
                             </svg>
                             <div class="adm-donut-mid">
-                                <span class="adm-label">Drift</span>
+                                <span class="kit-label">Drift</span>
                                 <span class="adm-donut-val">{finance.format.pct(alloc, drift(allocations))}</span>
                             </div>
                         </div>
@@ -103,7 +103,7 @@ pub fn AllocationCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
                                         <span class="adm-swatch" style={alloc.print("background:{s}", .{color(i)}) catch ""}></span>
                                         <div>
                                             <span class="adm-table-title">{a.name}</span>
-                                            <span class="adm-hint">{finance.format.money(alloc, a.actual_value, "USD")}</span>
+                                            <span class="kit-hint">{finance.format.money(alloc, a.actual_value, "USD")}</span>
                                         </div>
                                     </div>
                                     <div class="adm-bars">
@@ -119,7 +119,7 @@ pub fn AllocationCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
                                     <div class="adm-pcts">
                                         <span>{finance.format.pct(alloc, a.actual_pct)}</span>
                                         {if (a.target_pct > 0) (
-                                            <span class="adm-hint">{driftLabel(alloc, a)}</span>
+                                            <span class="kit-hint">{driftLabel(alloc, a)}</span>
                                         )}
                                     </div>
                                 </div>
@@ -136,7 +136,7 @@ pub fn AllocationCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct {
                                     {if (!state.expanded) (
                                         <span>{alloc.print("+{d}", .{hidden}) catch ""}</span>
                                     )}
-                                    {ui.icon(alloc, .chevron_right)}
+                                    <kit.Icon name={.chevron_right} />
                                 </button>
                             )}
                         </div>
@@ -273,6 +273,7 @@ fn driftLabel(arena: zx.Allocator, a: finance.allocations.Actual) []const u8 {
 
 const std = @import("std");
 const zx = @import("zx");
+const kit = @import("kit");
 const ui = @import("../ui.zx");
 const finance = @import("../../../finance.zig");
 const shared = @import("view.zig");

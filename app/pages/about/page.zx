@@ -5,7 +5,7 @@ pub fn Page(ctx: zx.PageContext) zx.Component {
         <main @allocator={ctx.arena} class="page-inner page-about">
             <div class="page-inner-content">
                 <div class="page-nav">
-                    <Navbar />
+                    <Navbar path={ctx.request.pathname} />
                 </div>
                 <div class="about-content">
                     <p>
