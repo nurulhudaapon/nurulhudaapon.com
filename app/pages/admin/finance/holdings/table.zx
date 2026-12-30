@@ -1,0 +1,104 @@
+const per_page = 25;
+
+pub const Row = struct {
+    symbol: []const u8,
+    description: []const u8,
+    detail: []const u8,
+    account: []const u8,
+    account_id: i64,
+    class: []const u8,
+    gain: ?f64,
+    gain_pct: ?f64,
+    weight: f64,
+    value: f64,
+};
+
+const Holdings = kit.Table(Row, .{
+    .columns = &.{
+        .{ .field = .symbol, .cell = symbolCell },
+        .{ .field = .description, .label = "Name" },
+        .{ .field = .account, .cell = accountCell },
+        .{ .field = .class },
+        .{ .field = .gain, .label = "Unrealized P/L", .cell = gainCell },
+        .{ .field = .gain_pct, .label = "P/L %", .cell = gainPctCell },
+        .{ .field = .weight, .cell = weightCell },
+        .{ .field = .value, .cell = valueCell },
+    },
+    .search = "Search symbol, name, account or class…",
+    .one = "holding",
+    .many = "holdings",
+});
+
+pub fn HoldingsTable(allocator: zx.Allocator, props: struct { rows: []const Row }) zx.Component {
+    return (<Holdings.Client @{allocator} rows={props.rows} {per_page} />);
+}
+
+// Largest first, which is the order the table starts in.
+pub fn rows(arena: std.mem.Allocator, holdings: []const finance.holdings.Holding, cash: []const finance.holdings.CashBalance) ![]const Row {
+    const out = try arena.alloc(Row, holdings.len + cash.len);
+    for (holdings, out[0..holdings.len]) |h, *row| row.* = .{
+        .symbol = h.symbol,
+        .description = h.description,
+        .detail = shared.holdingDetail(arena, h),
+        .account = h.account_name,
+        .account_id = h.account_id,
+        .class = h.category,
+        .gain = h.unrealized_pnl_base,
+        .gain_pct = shared.gainPct(h),
+        .weight = h.weight_pct,
+        .value = h.market_value_base,
+    };
+    for (cash, out[holdings.len..]) |c, *row| row.* = .{
+        .symbol = c.currency,
+        .description = "Cash",
+        .detail = finance.format.money(arena, c.amount, c.currency),
+        .account = c.account_name,
+        .account_id = c.account_id,
+        .class = "Cash",
+        .gain = null,
+        .gain_pct = null,
+        .weight = c.weight_pct,
+        .value = c.amount_base,
+    };
+    std.mem.sort(Row, out, {}, largerFirst);
+    return out;
+}
+
+fn largerFirst(_: void, a: Row, b: Row) bool {
+    return a.value > b.value;
+}
+
+fn symbolCell(allocator: zx.Allocator, row: Row) zx.Component {
+    return (
+        <div @{allocator} class="adm-nowrap">
+            <span class="adm-table-title">{row.symbol}</span>
+            <span class="adm-table-sub">{row.detail}</span>
+        </div>
+    );
+}
+
+fn accountCell(allocator: zx.Allocator, row: Row) zx.Component {
+    return (<a @{allocator} class="adm-link-plain" href={shared.accountHref(allocator, row.account_id)}>{row.account}</a>);
+}
+
+fn gainCell(allocator: zx.Allocator, row: Row) zx.Component {
+    return (<span @{allocator} class={shared.toneClass(row.gain)}>{if (row.gain) |v| shared.signedMoney(allocator, v, "USD") else "–"}</span>);
+}
+
+fn gainPctCell(allocator: zx.Allocator, row: Row) zx.Component {
+    return (<span @{allocator} class={shared.toneClass(row.gain)}>{if (row.gain_pct) |v| shared.signedPct(allocator, v) else "–"}</span>);
+}
+
+fn weightCell(allocator: zx.Allocator, row: Row) zx.Component {
+    return (<span @{allocator}>{finance.format.pct(allocator, row.weight)}</span>);
+}
+
+fn valueCell(allocator: zx.Allocator, row: Row) zx.Component {
+    return (<span @{allocator}>{finance.format.money(allocator, row.value, "USD")}</span>);
+}
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const finance = @import("../../../../finance.zig");
+const shared = @import("../view.zig");

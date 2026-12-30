@@ -15,6 +15,7 @@ pub const tools = [_]tool.Def{
     tool.def("get_finance_account", .read, "One account with its holdings, cash and balance history.", getAccount),
     tool.def("list_finance_holdings", .read, "Holdings sorted by market value (USD base). limit 1-200 (default 25).", listHoldings),
     tool.def("list_finance_allocations", .read, "Target vs actual asset-class allocation percentages.", listAllocations),
+    tool.def("plan_investment", .read, "How to split new money (USD) across asset classes to move toward the targets, buys only.", planInvestment),
     tool.def("list_fx_rates", .read, "Stored FX rates (units per USD) including BDT and metals.", listRates),
     tool.def("list_zakat", .read, "Recorded zakat payments by year.", listZakat),
     tool.def("sync_finance", .write, "Refresh FX rates and pull the IBKR Flex report.", sync),
@@ -127,6 +128,13 @@ fn listAllocations(c: *Context) Result {
         .allocations = try finance.allocations.actuals(c.arena),
         .targets = try finance.allocations.targets(c.arena),
     });
+}
+
+fn planInvestment(c: *Context, args: struct { amount: f64 }) Result {
+    if (!(args.amount >= 0.01 and args.amount <= 1e12)) return tool.fail(c, "amount must be above zero.");
+    const actuals = try finance.allocations.actuals(c.arena);
+    const targets = try finance.allocations.targets(c.arena);
+    return tool.ok(c, .{ .buys = try finance.invest.split(c.arena, actuals, targets, args.amount) });
 }
 
 fn listRates(c: *Context) Result {

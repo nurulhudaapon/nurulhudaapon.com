@@ -15,7 +15,7 @@ pub fn HoldingsPanel(allocator: zx.Allocator, props: struct { loading: bool }) z
                 <section class="kit-card">
                     <div class="kit-card-head">
                         <span>Top holdings</span>
-                        <span class="kit-hint">{summary(allocator, holdings, cash)}</span>
+                        <span class="kit-hint">{summary(allocator, holdings, cash)} · <a href="/admin/finance/holdings">View all</a></span>
                     </div>
                     <div class="kit-table-wrap">
                         <table class="kit-table">
@@ -25,7 +25,7 @@ pub fn HoldingsPanel(allocator: zx.Allocator, props: struct { loading: bool }) z
                                     <tr>
                                         <td class="adm-nowrap">
                                             <a class="adm-table-title adm-link-plain" href={shared.accountHref(allocator, h.account_id)} title={holdingTitle(allocator, h)}>{h.symbol}</a>
-                                            <span class="adm-table-sub">{holdingSub(allocator, h)}</span>
+                                            <span class="adm-table-sub">{shared.holdingDetail(allocator, h)}</span>
                                         </td>
                                         <td class="adm-hide-sm">{h.category}</td>
                                         <PnlCell holding={h} />
@@ -119,13 +119,6 @@ fn summary(arena: zx.Allocator, holdings: []const finance.holdings.Holding, cash
     return arena.print("{s}{s}From IBKR Flex", .{ pnl_part, unsettled_part }) catch "From IBKR Flex";
 }
 
-fn holdingSub(arena: zx.Allocator, h: finance.holdings.Holding) []const u8 {
-    return arena.print("{s} × {s}", .{
-        finance.format.qty(arena, h.quantity),
-        finance.format.money(arena, h.market_price, h.currency),
-    }) catch "";
-}
-
 fn holdingTitle(arena: zx.Allocator, h: finance.holdings.Holding) []const u8 {
     return arena.print("{s} · {s}", .{ h.description, h.account_name }) catch h.description;
 }
@@ -150,17 +143,13 @@ pub fn PnlCell(allocator: zx.Allocator, props: struct { holding: finance.holding
 }
 
 fn pnlPct(arena: zx.Allocator, h: finance.holdings.Holding) []const u8 {
-    const pnl = h.unrealized_pnl_base orelse return "";
-    const cost = h.cost_basis_base orelse return "";
-    if (@abs(cost) < 0.005) return "";
-    return shared.signedPct(arena, pnl * 100.0 / @abs(cost));
+    return shared.signedPct(arena, shared.gainPct(h) orelse return "");
 }
 
 fn pnlClass(arena: zx.Allocator, pnl: ?f64) []const u8 {
     const base = "adm-hide-sm adm-nowrap";
-    const v = pnl orelse return base;
-    const tone: []const u8 = if (v >= 0.005) "adm-gain" else if (v <= -0.005) "adm-loss" else return base;
-    return arena.print("{s} {s}", .{ base, tone }) catch base;
+    const tone = shared.toneClass(pnl);
+    return if (tone.len == 0) base else arena.print("{s} {s}", .{ base, tone }) catch base;
 }
 
 const zx = @import("zx");

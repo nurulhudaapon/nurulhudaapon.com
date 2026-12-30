@@ -61,6 +61,10 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 </section>
             )}
 
+            {if (hasTarget(targets)) (
+                <Invest {targets} actuals={data.allocations} raw={ctx.request.query.get("invest") orelse ""} />
+            )}
+
             <section class="kit-card adm-settings">
                 <div class="kit-card-head">
                     <span>Targets</span>
@@ -108,6 +112,54 @@ pub fn Page(ctx: zx.Page) !zx.Component {
             </section>
         </div>
     );
+}
+
+const InvestProps = struct {
+    targets: []const finance.allocations.Target,
+    actuals: []const finance.allocations.Actual,
+    raw: []const u8,
+};
+
+fn Invest(allocator: zx.Allocator, props: InvestProps) !zx.Component {
+    const amount = finance.invest.parseAmount(props.raw);
+    const buys: []const finance.invest.Buy = if (amount) |usd| try finance.invest.split(allocator, props.actuals, props.targets, usd) else &.{};
+    return (
+        <section @{allocator} class="kit-card adm-card-gap">
+            <div class="kit-card-head">
+                <span>What to buy</span>
+                <span class="kit-hint">Moves you toward your targets without selling</span>
+            </div>
+            <div class="kit-card-body">
+                <form method="get" action="/admin/finance/allocation" class="adm-inline-fields">
+                    <input class="kit-input" name="invest" inputmode="decimal" placeholder="Amount in USD" aria-label="Amount to invest in USD" value={props.raw} required />
+                    <kit.Button variant={.primary} type={.submit}>Split</kit.Button>
+                </form>
+                {if (amount == null and props.raw.len > 0) (
+                    <p class="kit-hint adm-buy-err" role="alert">Enter an amount above zero, like 1,000.</p>
+                )}
+                {if (buys.len > 0) (
+                    <div class="adm-buys">
+                        {for (buys) |b| (
+                            <div class="adm-acct">
+                                <div>
+                                    <span class="adm-table-title">{b.name}</span>
+                                    <span class="adm-table-sub">{finance.format.pct(allocator, b.before_pct)} → {finance.format.pct(allocator, b.after_pct)} · target {finance.format.pct(allocator, b.target_pct)}</span>
+                                </div>
+                                <div class="adm-acct-vals">
+                                    <span>{if (b.amount > 0) finance.format.money(allocator, b.amount, "USD") else "Nothing"}</span>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                )}
+            </div>
+        </section>
+    );
+}
+
+fn hasTarget(targets: []const finance.allocations.Target) bool {
+    for (targets) |t| if (t.target_pct > 0) return true;
+    return false;
 }
 
 fn handle(ctx: zx.Page) ![]const u8 {

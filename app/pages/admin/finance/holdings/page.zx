@@ -1,0 +1,53 @@
+const largest = 5;
+
+pub fn Page(ctx: zx.Page) !zx.Component {
+    const rows = try table.rows(ctx.arena, try finance.holdings.list(ctx.arena, null), try finance.holdings.cash(ctx.arena));
+    const top = try finance.concentration.load(ctx.arena, largest);
+
+    return (
+        <div @allocator={ctx.arena}>
+            <Header title="Holdings" current={.portfolio} lead={(<BackLink href="/admin/finance" label="Portfolio" />)}>
+                Every position and cash balance, with where the money is concentrated.
+            </Header>
+
+            {if (top.institutions.len > 0) (
+                <section class="kit-card adm-card-gap">
+                    <div class="kit-card-head">
+                        <span>Concentration</span>
+                        <span class="kit-hint">Share of active assets</span>
+                    </div>
+                    <div class="kit-card-body adm-conc">
+                        {if (top.positions.len > 0) (<Shares title="Position" shares={top.positions} />)}
+                        <Shares title="Currency" shares={top.currencies} />
+                        <Shares title="Institution" shares={top.institutions} />
+                    </div>
+                </section>
+            )}
+
+            <section class="kit-card">
+                {if (rows.len == 0) (
+                    <div class="kit-card-body"><kit.Empty text="No holdings yet. Sync IBKR to pull them in." /></div>
+                ) else (
+                    <HoldingsTable @client rows={rows} />
+                )}
+            </section>
+        </div>
+    );
+}
+
+fn Shares(allocator: zx.Allocator, props: struct { title: []const u8, shares: []const finance.concentration.Share }) !zx.Component {
+    const rows = try allocator.alloc(kit.chart.Row, props.shares.len);
+    for (props.shares, rows) |s, *row| row.* = .{ .label = s.label, .value = @round(s.pct * 10) / 10 };
+    return (<kit.BarList @{allocator} title={props.title} {rows} unit="%" />);
+}
+
+pub const options: zx.Page.Options = .{ .rendering = .request };
+
+const zx = @import("zx");
+const kit = @import("kit");
+const finance = @import("../../../../finance.zig");
+const header = @import("../header.zx");
+const Header = header.Header;
+const BackLink = header.BackLink;
+const table = @import("table.zx");
+pub const HoldingsTable = table.HoldingsTable;

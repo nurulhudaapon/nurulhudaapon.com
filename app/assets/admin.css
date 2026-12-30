@@ -1121,6 +1121,20 @@ details.adm-disclosure[open] > summary {
     line-height: 2.625rem;
 }
 
+.adm-conc {
+    display: grid;
+    grid-template-columns: repeat(auto-fit, minmax(14rem, 1fr));
+    gap: 1.5rem;
+}
+
+.adm-buys {
+    margin-top: 1rem;
+}
+
+.adm-buy-err {
+    margin: 0.5rem 0 0;
+}
+
 /* Bulk cash balance update. */
 .adm-cash-input {
     width: 10rem;

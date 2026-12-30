@@ -5,12 +5,12 @@
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
         .ziex = .{
-            .url = "git+https://github.com/ziex-dev/ziex#8a11504b4243a1be6a2ee20508320ac9bfe43867",
-            .hash = "ziex-0.3.0-dev-Z3YcveN3mwAcsP6Oq6mgUAwIB36b95E9--Cys7fcF1u1",
+            .url = "git+https://github.com/ziex-dev/ziex#63c65d257f574e84f4c37369056260fd7ea6ef0e",
+            .hash = "ziex-0.3.0-dev-Z3YcvXaimwC81KarYIvNlUEfUyrkxSziZj7jgSSCuBBu",
         },
         .kit = .{
-            .url = "git+https://github.com/ziex-dev/kit#a324cb1774a2f3f56494fef2750956137c2ed141",
-            .hash = "kit-0.1.0-qdhAz_dLIQCdi70yo6ewYppXQBUHmJp5szUN-WHZj4fi",
+            .url = "git+https://github.com/ziex-dev/kit#e6b5e24d5ae68fe88523808e2c81ba49511a4461",
+            .hash = "kit-0.1.0-qdhAz6tVIQDVtLyjNzfJiqMJ0WvmsRUxAO0enYgg60q2",
         },
         .markz = .{
             .url = "git+https://codeberg.org/nurulhudaapon/markz.git?ref=zig-0.17#19af600075fc60775e89a3430dadd94299b13e14",
