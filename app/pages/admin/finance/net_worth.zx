@@ -98,6 +98,7 @@ const autohide = struct {
     const timer = Timer(4000, run);
 
     fn schedule(outcome: zx.ActionHandle.Outcome) void {
+        if (comptime zx.platform.role != .client) return;
         if (outcome == .ok) timer.start(io orelse return);
     }
 

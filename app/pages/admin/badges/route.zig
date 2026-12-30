@@ -1,6 +1,6 @@
 pub const Counts = struct { unanswered: i64 = 0, upcoming: i64 = 0 };
 
-pub fn GET(ctx: zx.RouteContext) !void {
+pub fn GET(ctx: zx.Route) !void {
     const counts = try zx.db.row(ctx.arena, Counts,
         \\SELECT
         \\  COALESCE((SELECT SUM(answer IS NULL) FROM questions WHERE deleted = 0), 0) AS unanswered,
@@ -13,7 +13,7 @@ pub fn GET(ctx: zx.RouteContext) !void {
     ctx.response.text(aw.written());
 }
 
-pub const options: zx.RouteOptions = .{ .rendering = .request };
+pub const options: zx.Route.Options = .{ .rendering = .request };
 
 const std = @import("std");
 const zx = @import("zx");

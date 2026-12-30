@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) zx.Component {
+pub fn Page(ctx: zx.Page) zx.Component {
     return (
         <main @allocator={ctx.arena} class="page-home">
             <div class="home-copy">

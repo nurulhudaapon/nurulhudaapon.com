@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     finance.history.record() catch |err| std.log.warn("admin: finance history snapshot failed: {any}", .{err});
     const ibkr = credentials.IbkrForm.load(ctx.arena);
     const flash = kit.Flash.fromQuery(ctx.request.query, &.{
@@ -40,7 +40,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .streamed,
 };

@@ -1,6 +1,6 @@
-pub fn Page(ctx: zx.PageContext) zx.Component {
-    ctx.data.set("title", "Schedule - Nurul Huda (Apon)");
-    ctx.data.set("description", "Pick a time that works for you and let's talk.");
+pub fn Page(ctx: zx.Page) zx.Component {
+    ctx.store.set("title", "Schedule - Nurul Huda (Apon)");
+    ctx.store.set("description", "Pick a time that works for you and let's talk.");
     const rules = settings.load(ctx.arena);
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
     const days = openDays(ctx, rules, now);
@@ -28,7 +28,7 @@ pub fn Page(ctx: zx.PageContext) zx.Component {
 
 // Reads the synced copies only: a stale copy queues a sync for later visitors
 // rather than making this one wait for it.
-fn openDays(ctx: zx.PageContext, rules: slots.Rules, now: i64) ?[]const slots.Day {
+fn openDays(ctx: zx.Page, rules: slots.Rules, now: i64) ?[]const slots.Day {
     const arena = ctx.arena;
     const creds = (caldav.credentials(arena) catch null) orelse return null;
     const busy = calendars.busy(arena, ctx.io, creds, slots.horizon(rules, now), false) catch |err| {
@@ -39,7 +39,7 @@ fn openDays(ctx: zx.PageContext, rules: slots.Rules, now: i64) ?[]const slots.Da
     return slots.availableDays(arena, rules, now, busy.intervals) catch null;
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

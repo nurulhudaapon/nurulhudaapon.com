@@ -1,4 +1,4 @@
-pub fn GET(ctx: zx.RouteContext) !void {
+pub fn GET(ctx: zx.Route) !void {
     ctx.response.headers.append("Cache-Control", "no-store");
     const q = ctx.request.query;
     const start = std.fmt.parseInt(i64, q.get("start") orelse "", 10) catch {
@@ -24,7 +24,7 @@ pub fn GET(ctx: zx.RouteContext) !void {
     ctx.response.text(body.written());
 }
 
-pub const options: zx.RouteOptions = .{ .rendering = .request };
+pub const options: zx.Route.Options = .{ .rendering = .request };
 
 const std = @import("std");
 const zx = @import("zx");

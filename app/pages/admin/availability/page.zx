@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     if (ctx.request.method == .POST) {
         const flag = save(ctx) catch |err| switch (err) {
             error.InvalidRules => "err=invalid",
@@ -107,7 +107,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
 const weekdays = [_]slots.Weekday{ .mon, .tue, .wed, .thu, .fri, .sat, .sun };
 const lengths = [_]i64{ 15, 20, 30, 45, 60, 90 };
 
-fn save(ctx: zx.PageContext) ![]const u8 {
+fn save(ctx: zx.Page) ![]const u8 {
     const fd = ctx.request.form();
     var rules: slots.Rules = .{
         .slot_minutes = try formInt(fd, "slot_minutes"),
@@ -142,7 +142,7 @@ fn dayField(arena: zx.Allocator, day: slots.Weekday) []const u8 {
     return arena.print("day_{s}", .{@tagName(day)}) catch "";
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

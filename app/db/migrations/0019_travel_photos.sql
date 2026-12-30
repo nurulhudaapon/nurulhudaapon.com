@@ -1,0 +1,8 @@
+CREATE TABLE IF NOT EXISTS travel_photos (
+  id INTEGER PRIMARY KEY AUTOINCREMENT,
+  stop_id INTEGER NOT NULL,
+  key TEXT NOT NULL UNIQUE,
+  width INTEGER NOT NULL,
+  height INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS travel_photos_stop ON travel_photos (stop_id);

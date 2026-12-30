@@ -1,4 +1,4 @@
-pub fn GET(ctx: zx.RouteContext) !void {
+pub fn GET(ctx: zx.Route) !void {
     ctx.response.headers.append("Cache-Control", "private, no-store");
     ctx.response.headers.append("X-Robots-Tag", "noindex, nofollow");
     ctx.response.headers.append("Referrer-Policy", "no-referrer");
@@ -21,7 +21,7 @@ pub fn GET(ctx: zx.RouteContext) !void {
     ctx.response.headers.append("Content-Disposition", "inline; filename=\"calendar.ics\"");
 }
 
-pub const options: zx.RouteOptions = .{ .rendering = .request };
+pub const options: zx.Route.Options = .{ .rendering = .request };
 
 const std = @import("std");
 const zx = @import("zx");

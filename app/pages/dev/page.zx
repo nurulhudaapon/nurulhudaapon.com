@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     const alloc = ctx.arena;
     const snippet_html = (try highlight.html(alloc, "zx", ziex_snippet)).?;
 
@@ -197,7 +197,7 @@ const built_with_ziex = [_]struct { name: []const u8, href: []const u8, note: []
 };
 
 // A different document from the public pages, so links between them load in full.
-pub const options: zx.PageOptions = .{ .navigation = .native };
+pub const options: zx.Page.Options = .{ .navigation = .native };
 
 const repos_url = components.github_url ++ "?tab=repositories";
 const schedule_url = site.url ++ "/schedule";

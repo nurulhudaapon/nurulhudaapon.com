@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     const auth = try adapter.of(ctx);
     if (auth.account(ctx.arena) != null) return ui.redirect(ctx, "/admin");
     ctx.response.headers.append("Cache-Control", "no-store");
@@ -6,14 +6,15 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     const next = ctx.request.query.get("next") orelse "/admin";
     return (
         <kit.auth.Page @allocator={ctx.arena} description="Admin for nurulhudaapon.com" flash={kit.Flash.fromQuery(ctx.request.query, kit.auth.messages)}>
-            <kit.auth.SignIn methods={try kit.auth.Methods.of(auth, ctx.arena, next)} />
+            <kit.auth.SignIn methods={try kit.auth.Methods.of(auth, ctx.arena, next, .{ .passkey = store.hasPasskeys(ctx.arena) })} />
         </kit.auth.Page>
     );
 }
 
-pub const options: zx.PageOptions = .{ .rendering = .request };
+pub const options: zx.Page.Options = .{ .rendering = .request };
 
 const zx = @import("zx");
 const kit = @import("kit");
 const ui = @import("../../admin/ui.zx");
 const adapter = @import("../../../auth/adapter.zig");
+const store = @import("../../../auth/store.zig");

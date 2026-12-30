@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext, _: void, owner: ?Auth.Account) !zx.Component {
+pub fn Page(ctx: zx.Page, _: void, owner: ?Auth.Account) !zx.Component {
     if (ctx.request.method == .POST) {
         const flag = save(ctx) catch |err| switch (err) {
             error.InvalidUrl => "err=bad_url",
@@ -16,63 +16,25 @@ pub fn Page(ctx: zx.PageContext, _: void, owner: ?Auth.Account) !zx.Component {
     const github_set = credentials.githubTokenSet(ctx.arena);
     const mcp_set = credentials.mcpTokenSet(ctx.arena);
     const mcp_ttl_days = try ctx.arena.print("{d}", .{credentials.mcpTokenTtlDays(ctx.arena)});
-    const keys = try passkeyRows(ctx.arena, if (owner) |o| try (try adapter.of(ctx)).passkeys(ctx.arena, o) else &.{});
-    const flash = kit.Flash.fromQuery(ctx.request.query, &.{
-        .{ "saved", "Credentials saved. They’re stored in the database and used on the next request." },
-        .{ "cleared", "Selected secrets were cleared." },
-        .{ "bad_url", "URLs must start with https:// or http://." },
-        .{ "bad_ttl", "MCP token lifetime must be between 1 and 365 days." },
-        .{ "failed", "Something went wrong. Check the server logs." },
-        .{ "passkey_added", "Passkey added. You can now sign in with it." },
-        .{ "passkey_removed", "Passkey removed." },
-        .{ "passkey", "The passkey couldn't be added. Try again." },
-        .{ "expired", "Adding the passkey took too long. Try again." },
-        .{ "passkey_exists", "This device already has a passkey here." },
-    });
+    const auth = try adapter.of(ctx);
+    const keys = try passkeyRows(ctx.arena, if (owner) |o| try auth.passkeys(ctx.arena, o) else &.{});
+    const links: ?kit.auth.passkeys.Links = if (owner != null) try .of(auth, ctx.arena) else null;
+    const flash = kit.Flash.fromQuery(ctx.request.query, &messages);
 
     return (
         <div @allocator={ctx.arena}>
             <kit.PageHeader title="Settings" description="Integration credentials. Leave a secret blank to keep the current value. Secrets set in .env or as Worker secrets take precedence over values saved here." />
             <kit.FlashAlert flash={flash} />
 
-            {if (owner != null) (
+            {if (links) |l| (
                 <section class="kit-card adm-settings" style="margin-bottom:1rem">
                     <div class="adm-settings-row">
                         <div>
                             <p class="kit-label">Passkeys</p>
                             <p class="kit-hint">Sign in with Touch ID, Face ID, Windows Hello or a security key instead of GitHub. Each passkey stays tied to the GitHub account that added it, and stops working if that account is removed from the allowed list.</p>
                         </div>
-                        <div class="adm-stack-fields">
-                            {for (keys) |k| (
-                                <form method="post" action={adapter.url(ctx, .@"passkey/remove")} class="adm-passkey">
-                                    <div>
-                                        <p class="adm-item-title">{k.name}</p>
-                                        <p class="kit-hint">{k.meta}</p>
-                                    </div>
-                                    <input type="hidden" name="credential_id" value={k.id} />
-                                    <kit.Button danger={true} type={.submit}>Remove</kit.Button>
-                                </form>
-                            )}
-                            <kit.Field label="Name">
-                                <input class="kit-input" id="passkey_name" maxlength="60" autocomplete="off" placeholder="e.g. MacBook Touch ID" />
-                            </kit.Field>
-                            <div>
-                                <button
-                                    type="button"
-                                    class="kit-btn kit-btn-primary"
-                                    data-passkey="register"
-                                    data-options={adapter.url(ctx, .@"passkey/register/options")}
-                                    data-verify={adapter.url(ctx, .@"passkey/register")}
-                                    data-name="passkey_name"
-                                    data-error="/admin/settings?err=passkey"
-                                    data-exists="/admin/settings?err=passkey_exists"
-                                >
-                                    Add a passkey
-                                </button>
-                            </div>
-                        </div>
+                        <div class="adm-stack-fields"><kit.auth.Passkeys {keys} links={l} /></div>
                     </div>
-                    <kit.auth.PasskeyScript />
                 </section>
             )}
 
@@ -168,14 +130,20 @@ pub fn Page(ctx: zx.PageContext, _: void, owner: ?Auth.Account) !zx.Component {
     );
 }
 
-const PasskeyRow = struct { id: []const u8, name: []const u8, meta: []const u8 };
+const messages = [_]kit.Flash.Message{
+    .{ "saved", "Credentials saved. They’re stored in the database and used on the next request." },
+    .{ "cleared", "Selected secrets were cleared." },
+    .{ "bad_url", "URLs must start with https:// or http://." },
+    .{ "bad_ttl", "MCP token lifetime must be between 1 and 365 days." },
+    .{ "failed", "Something went wrong. Check the server logs." },
+} ++ kit.auth.account_messages[0..].*;
 
-fn passkeyRows(arena: std.mem.Allocator, keys: []const Auth.Passkey) ![]const PasskeyRow {
-    const rows = try arena.alloc(PasskeyRow, keys.len);
+fn passkeyRows(arena: std.mem.Allocator, keys: []const Auth.Passkey) ![]const kit.auth.passkeys.Key {
+    const rows = try arena.alloc(kit.auth.passkeys.Key, keys.len);
     for (rows, keys) |*row, k| row.* = .{
         .id = k.id,
         .name = k.name,
-        .meta = if (k.last_used_at) |used|
+        .note = if (k.last_used_at) |used|
             try arena.print("Added {s} · last used {s}", .{ format.date(arena, k.created_at), format.date(arena, used) })
         else
             try arena.print("Added {s} · never used", .{format.date(arena, k.created_at)}),
@@ -183,7 +151,7 @@ fn passkeyRows(arena: std.mem.Allocator, keys: []const Auth.Passkey) ![]const Pa
     return rows;
 }
 
-fn save(ctx: zx.PageContext) ![]const u8 {
+fn save(ctx: zx.Page) ![]const u8 {
     const fd = ctx.request.form();
     const ttl = field(fd, "mcp_token_ttl_days");
     const cleared = try credentials.update(ctx.arena, .{
@@ -217,7 +185,7 @@ fn filled(fd: anytype, name: []const u8) ?[]const u8 {
     return if (v.len > 0) v else null;
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

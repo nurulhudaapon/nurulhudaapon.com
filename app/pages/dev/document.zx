@@ -1,4 +1,4 @@
-pub fn Document(ctx: zx.LayoutContext, children: zx.Component) zx.Component {
+pub fn Document(ctx: zx.Layout, children: zx.Component) zx.Component {
     return (
         <html @allocator={ctx.arena} lang="en-US">
             <head>

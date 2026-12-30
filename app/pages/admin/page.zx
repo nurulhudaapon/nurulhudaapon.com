@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     const unanswered = try questions.list(ctx.arena, .unanswered);
     booking.syncUpcoming(ctx.arena, ctx.io);
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
@@ -71,7 +71,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .rendering = .request,
     .methods = &.{.POST},
 };

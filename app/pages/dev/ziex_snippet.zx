@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) zx.Component {
+pub fn Page(ctx: zx.Page) zx.Component {
     const name = "Zig";
     return (
         <main @allocator={ctx.arena}>

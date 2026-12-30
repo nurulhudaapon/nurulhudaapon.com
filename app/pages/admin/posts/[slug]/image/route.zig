@@ -1,5 +1,5 @@
 // Stores an image the post editor uploads (raw bytes, `?name=`, `X-Image-*` headers); answers with its `src`.
-pub fn PUT(ctx: zx.RouteContext) !void {
+pub fn PUT(ctx: zx.Route) !void {
     const slug = ctx.request.params.get("slug") orelse return error.MissingParameter;
     const bytes = ctx.request.text() orelse "";
     const src = publishing.stageImage(ctx.arena, slug, ctx.request.query.get("name") orelse "image", bytes, info(ctx)) catch |err| {
@@ -15,7 +15,7 @@ pub fn PUT(ctx: zx.RouteContext) !void {
 }
 
 // `?src=images/…`: "1" when the image's size is recorded, "0" when not.
-pub fn GET(ctx: zx.RouteContext) !void {
+pub fn GET(ctx: zx.Route) !void {
     const src = ctx.request.query.get("src") orelse "";
     if (!std.mem.startsWith(u8, src, "images/")) return ctx.response.setStatus(.bad_request);
     const known = store.imageInfo(ctx.arena, src) catch null;
@@ -23,7 +23,7 @@ pub fn GET(ctx: zx.RouteContext) !void {
 }
 
 // `?src=images/…` with `X-Image-*` headers: records the size and placeholder of a stored image.
-pub fn POST(ctx: zx.RouteContext) !void {
+pub fn POST(ctx: zx.Route) !void {
     const src = ctx.request.query.get("src") orelse "";
     const i = info(ctx) orelse return ctx.response.setStatus(.bad_request);
     if (!std.mem.startsWith(u8, src, "images/")) return ctx.response.setStatus(.bad_request);
@@ -34,12 +34,12 @@ pub fn POST(ctx: zx.RouteContext) !void {
     ctx.response.setStatus(.no_content);
 }
 
-fn info(ctx: zx.RouteContext) ?store.Info {
+fn info(ctx: zx.Route) ?store.Info {
     const h = ctx.request.headers;
     return .parse(h.get("x-image-width") orelse return null, h.get("x-image-height") orelse return null, h.get("x-image-placeholder") orelse "");
 }
 
-pub const options = zx.RouteOptions{ .rendering = .request };
+pub const options = zx.Route.Options{ .rendering = .request };
 
 const std = @import("std");
 const zx = @import("zx");

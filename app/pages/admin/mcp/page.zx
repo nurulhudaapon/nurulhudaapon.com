@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext, _: void, signed_in: ?Auth.Account) !zx.Component {
+pub fn Page(ctx: zx.Page, _: void, signed_in: ?Auth.Account) !zx.Component {
     if (ctx.request.method == .POST) return handle(ctx, signed_in);
 
     const q = ctx.request.query;
@@ -84,7 +84,7 @@ pub fn Page(ctx: zx.PageContext, _: void, signed_in: ?Auth.Account) !zx.Componen
     );
 }
 
-fn handle(ctx: zx.PageContext, signed_in: ?Auth.Account) !zx.Component {
+fn handle(ctx: zx.Page, signed_in: ?Auth.Account) !zx.Component {
     const fd = ctx.request.form();
     const action = fd.get("action") orelse "";
     const endpoint = store.endpoint(ctx);
@@ -103,7 +103,7 @@ fn handle(ctx: zx.PageContext, signed_in: ?Auth.Account) !zx.Component {
     return ui.redirect(ctx, to);
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

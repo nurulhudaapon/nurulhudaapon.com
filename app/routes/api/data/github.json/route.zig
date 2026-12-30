@@ -1,4 +1,4 @@
-pub fn GET(ctx: zx.RouteContext) !void {
+pub fn GET(ctx: zx.Route) !void {
     const repos = github.Client.init(ctx.arena, ctx.io).stats() catch |err| {
         std.log.warn("github stats: {s}", .{@errorName(err)});
         // Non-200 responses skip the page cache, so the next request retries.
@@ -12,7 +12,7 @@ pub fn GET(ctx: zx.RouteContext) !void {
     ctx.response.text(aw.written());
 }
 
-pub const options: zx.RouteOptions = .{
+pub const options: zx.Route.Options = .{
     .rendering = .request,
     .caching = .tag("1h"),
 };

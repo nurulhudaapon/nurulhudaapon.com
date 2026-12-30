@@ -1,4 +1,4 @@
-pub fn GET(ctx: zx.RouteContext) !void {
+pub fn GET(ctx: zx.Route) !void {
     const pathname = ctx.request.pathname;
     const name = pathname["/icons/".len..];
 
@@ -123,12 +123,12 @@ fn registerFonts() void {
     }
 }
 
-fn staticParams(ctx: *zx.StaticContext) !void {
+fn staticParams(ctx: *zx.Static) !void {
     inline for (icons) |icon| try ctx.params.add(.{ .@"*" = icon.name });
     inline for (pwa.splashes) |splash| try ctx.params.add(.{ .@"*" = splash.name });
 }
 
-pub const options = zx.RouteOptions{
+pub const options = zx.Route.Options{
     .rendering = .prerendered,
     .static = staticParams,
 };

@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     const filter = std.meta.stringToEnum(booking.Filter, ctx.request.query.get("filter") orelse "") orelse .upcoming;
     const back = try ctx.arena.print("/admin/bookings?filter={s}", .{@tagName(filter)});
     if (ctx.request.method == .POST) {
@@ -127,7 +127,7 @@ fn BookingItem(allocator: zx.Allocator, props: struct {
     );
 }
 
-fn handle(ctx: zx.PageContext) ![]const u8 {
+fn handle(ctx: zx.Page) ![]const u8 {
     const fd = ctx.request.form();
     const id = fd.get("id") orelse return error.NotFound;
     const action = fd.get("action") orelse "";
@@ -149,7 +149,7 @@ fn emptyText(filter: booking.Filter) []const u8 {
     };
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

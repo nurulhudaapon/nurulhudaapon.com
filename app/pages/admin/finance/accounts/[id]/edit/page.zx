@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     const raw_id = ctx.request.params.get("id") orelse return error.MissingParameter;
     const id = std.fmt.parseInt(i64, raw_id, 10) catch return error.AccountMissing;
     const account = try finance.accounts.get(ctx.arena, id) orelse return error.AccountMissing;
@@ -6,7 +6,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     return (<form.FormPage @allocator={ctx.arena} account={account} />);
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

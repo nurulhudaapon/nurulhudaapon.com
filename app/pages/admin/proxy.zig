@@ -1,4 +1,4 @@
-pub fn Proxy(ctx: *zx.ProxyContext) void {
+pub fn Proxy(ctx: *zx.Proxy) void {
     if (@import("builtin").mode == .debug) return;
     const auth = adapter.of(ctx) catch {
         ctx.response.setStatus(.internal_server_error);

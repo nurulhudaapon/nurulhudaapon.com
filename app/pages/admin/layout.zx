@@ -1,4 +1,4 @@
-pub fn Layout(ctx: zx.LayoutContext, children: zx.Component, _: void, signed_in: ?Auth.Account) zx.Component {
+pub fn Layout(ctx: zx.Layout, children: zx.Component, _: void, signed_in: ?Auth.Account) zx.Component {
     return (
         <kit.Shell
             @allocator={ctx.arena}
@@ -34,6 +34,7 @@ fn Navigation(allocator: zx.Allocator, props: struct { path: []const u8 }) zx.Co
 
             <NavSection label="Content" />
             <NavLink href="/admin/posts" label="Posts" icon={(<kit.Icon name={.file_text} />)} active={isUnder(path, "/admin/posts")} />
+            <NavLink href="/admin/travel" label="Travel" icon={(<kit.Icon name={.globe} />)} active={isUnder(path, "/admin/travel")} />
         </fragment>
     );
 }
@@ -155,6 +156,7 @@ fn crumb(path: []const u8) []const u8 {
     if (isUnder(path, "/admin/finance/rates")) return "Finance / Rates";
     if (isUnder(path, "/admin/finance")) return "Finance / Portfolio";
     if (isUnder(path, "/admin/posts")) return "Content / Posts";
+    if (isUnder(path, "/admin/travel")) return "Content / Travel";
     if (isUnder(path, "/admin/mcp")) return "MCP";
     if (isUnder(path, "/admin/settings")) return "Settings";
     return "Overview";

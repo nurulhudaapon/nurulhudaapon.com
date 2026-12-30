@@ -1,4 +1,4 @@
-pub fn GET(ctx: zx.RouteContext) !void {
+pub fn GET(ctx: zx.Route) !void {
     const path = ctx.request.pathname;
     if (!std.mem.startsWith(u8, path, prefix)) return error.InvalidPath;
 
@@ -18,7 +18,7 @@ pub fn GET(ctx: zx.RouteContext) !void {
 
 const prefix = "/blog/images/";
 
-pub const options = zx.RouteOptions{ .rendering = .request };
+pub const options = zx.Route.Options{ .rendering = .request };
 
 const zx = @import("zx");
 const std = @import("std");

@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     const sources = try posts.sources(ctx.arena, ctx.io);
     const unsynced = try store.pending(ctx.arena);
     const missing = try git.missingSecrets(ctx.arena);
@@ -173,11 +173,11 @@ fn commit(a: *zx.server.Action, next: *Sync) !kit.Flash {
 // Browser-only: the dialog and the state the action settles into.
 var target: ?*zx.State(Sync) = null;
 
-fn dialog() ?web.HTMLDialogElement {
+fn dialog() ?web.HtmlDialogElement {
     const doc = web.document();
     defer doc.deinit();
     const el = doc.getElementById("sync-dialog") orelse return null;
-    return el.as(web.HTMLDialogElement);
+    return el.as(web.HtmlDialogElement);
 }
 
 fn openSync() void {
@@ -193,6 +193,7 @@ fn closeSync() void {
 }
 
 fn settled(outcome: zx.ActionHandle.Outcome) void {
+    if (comptime zx.platform.role != .client) return;
     const st = target orelse return;
     const ok = outcome == .ok and if (st.get().notice) |n| n.kind == .ok else true;
     if (!ok) return;
@@ -201,7 +202,7 @@ fn settled(outcome: zx.ActionHandle.Outcome) void {
     d.close(null);
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

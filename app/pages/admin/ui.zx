@@ -23,7 +23,7 @@ pub fn FinanceNav(allocator: zx.Allocator, props: struct { current: FinancePage 
 }
 
 // A 303 so reloading the page doesn't resubmit the form.
-pub fn redirect(ctx: zx.PageContext, location: []const u8) zx.Component {
+pub fn redirect(ctx: zx.Page, location: []const u8) zx.Component {
     ctx.response.redirect(location, .see_other);
     return (<span @allocator={ctx.arena}></span>);
 }

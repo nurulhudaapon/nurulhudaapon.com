@@ -16,6 +16,9 @@ const migrations = [_]kit.db.Migration{
     .{ .name = "0014_calendars.sql", .sql = @embedFile("migrations/0014_calendars.sql") },
     .{ .name = "0015_calendar_feeds.sql", .sql = @embedFile("migrations/0015_calendar_feeds.sql") },
     .{ .name = "0016_mcp_hashed_tokens.sql", .sql = @embedFile("migrations/0016_mcp_hashed_tokens.sql") },
+    .{ .name = "0017_travel.sql", .sql = @embedFile("migrations/0017_travel.sql") },
+    .{ .name = "0018_travel_edits.sql", .sql = @embedFile("migrations/0018_travel_edits.sql") },
+    .{ .name = "0019_travel_photos.sql", .sql = @embedFile("migrations/0019_travel_photos.sql") },
 };
 
 pub fn run() !void {

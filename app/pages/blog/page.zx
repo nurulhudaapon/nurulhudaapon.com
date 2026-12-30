@@ -1,6 +1,6 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
-    ctx.data.set("title", "Blog - Nurul Huda (Apon)");
-    ctx.data.set("description", "Writing and notes from Nurul Huda (Apon).");
+pub fn Page(ctx: zx.Page) !zx.Component {
+    ctx.store.set("title", "Blog - Nurul Huda (Apon)");
+    ctx.store.set("description", "Writing and notes from Nurul Huda (Apon).");
     const all = try posts.list(ctx.arena, ctx.io);
 
     return (
@@ -27,7 +27,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .rendering = .request,
     .caching = .tag("1h"),
 };

@@ -1,0 +1,893 @@
+pub fn Page(ctx: zx.Page) !zx.Component {
+    ctx.response.headers.append("Cache-Control", "no-store");
+    const stops = try store.list(ctx.arena);
+    const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
+
+    return (
+        <div @allocator={ctx.arena}>
+            <kit.PageHeader title="Travel" description="Turn your timeline into a film: a flight over the globe through every place you stayed." />
+            <Studio @client stops={stops} today={day.iso(ctx.arena, now)} />
+        </div>
+    );
+}
+
+const Timeline = struct {
+    stops: []const Stop = &.{},
+    flash: ?kit.Flash = null,
+    removed: ?struct { id: i64, place: []const u8 } = null,
+};
+
+const Ui = struct {
+    settings: engine.Settings = .{},
+    custom: bool = false,
+    from: []const u8 = "",
+    to: []const u8 = "",
+    status: engine.Status = .{},
+    importing: []const u8 = "",
+    notice: ?kit.Flash = null,
+    found: []const City = &.{},
+    query: []const u8 = "",
+    /// The stop in the dialog, or 0 for a new one.
+    editing: i64 = 0,
+    uploading: []const u8 = "",
+    photo_error: []const u8 = "",
+};
+
+const lengths = [_]kit.Option{
+    .{ .value = "0", .label = "Natural pace" },
+    .{ .value = "30", .label = "30 seconds" },
+    .{ .value = "60", .label = "1 minute" },
+    .{ .value = "90", .label = "1½ minutes" },
+    .{ .value = "180", .label = "3 minutes" },
+};
+
+pub fn Studio(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: struct { stops: []const Stop, today: []const u8 }) zx.Component {
+    const line = hooks.state(Timeline, .{ .stops = props.stops });
+    const st = hooks.state(Ui, .{ .settings = .{ .period = latestYear(allocator, props.stops) } });
+    const save_action = hooks.action(saveStop, .{line}, .{ .on_settle = saved });
+    hooks.onUnmount(client.leave);
+    if (comptime zx.platform.role == .client) client.sync(io, line, st);
+
+    const alloc = allocator;
+    const data = line.get();
+    const u = st.get();
+    const s = u.settings;
+    const busy = u.status.phase == .exporting;
+    const ready = u.status.phase != .loading and u.status.phase != .empty;
+    const editing: ?Stop = for (data.stops) |stop| {
+        if (stop.id == u.editing) break stop;
+    } else null;
+    const shown = period.select(alloc, data.stops, .parse(s.period)) catch &.{};
+
+    return (
+        <div @allocator={alloc}>
+            <kit.FlashAlert flash={u.notice orelse data.flash} />
+            <div class="tv" aria-busy={if (busy) "true" else "false"}>
+                <section class="tv-main">
+                    <div class={alloc.print("tv-stage is-{t}", .{s.shape}) catch "tv-stage"}>
+                        <canvas id="tv-canvas" aria-label="Film preview"></canvas>
+                        {if (data.stops.len == 0) (
+                            <div class="tv-empty">
+                                <p class="tv-empty-title">No travels yet</p>
+                                <p>Import your Google Maps Timeline, or add places by hand below.</p>
+                            </div>
+                        ) else if (u.status.phase == .empty) (
+                            <div class="tv-empty"><p>Nothing to show in this period.</p></div>
+                        )}
+                    </div>
+                    <div class="tv-transport">
+                        <button type="button" class="kit-btn kit-btn-icon" disabled={busy or !ready} aria-label={if (u.status.playing) "Pause" else "Play"} onclick={hooks.bind(togglePlay, .{})}>
+                            {if (u.status.playing) (<kit.Icon name={.pause} />) else (<kit.Icon name={.play} />)}
+                        </button>
+                        <input id="tv-seek" class="kit-slider" type="range" min="0" max="1000" aria-label="Position" disabled={busy or !ready} oninput={hooks.bind(seek, .{})} />
+                        <span id="tv-time" class="tv-time"></span>
+                    </div>
+                </section>
+
+                <aside class="kit-card tv-panel">
+                    <kit.Field label="Period">
+                        <select class="kit-select" disabled={busy} onchange={hooks.bind(setPeriod, .{st})}>
+                            <option value="all" selected={std.mem.eql(u8, s.period, "all")}>All time</option>
+                            <optgroup label="Years">
+                                {for (years(alloc, data.stops)) |y| (
+                                    <option value={y.value} selected={!u.custom and std.mem.eql(u8, s.period, y.value)}>{y.label}</option>
+                                )}
+                            </optgroup>
+                            <optgroup label="Trips">
+                                {for (tripOptions(alloc, data.stops)) |t| (
+                                    <option value={t.value} selected={!u.custom and std.mem.eql(u8, s.period, t.value)}>{t.label}</option>
+                                )}
+                            </optgroup>
+                            <option value="custom" selected={u.custom}>Custom dates…</option>
+                        </select>
+                    </kit.Field>
+                    {if (u.custom) (
+                        <div class="tv-pair">
+                            <kit.Field label="From"><input class="kit-input" type="date" value={u.from} disabled={busy} onchange={hooks.bind(setFrom, .{st})} /></kit.Field>
+                            <kit.Field label="To"><input class="kit-input" type="date" value={u.to} disabled={busy} onchange={hooks.bind(setTo, .{st})} /></kit.Field>
+                        </div>
+                    )}
+                    <kit.Field label="Title">
+                        <input class="kit-input" maxlength="60" disabled={busy} placeholder={period.title(alloc, data.stops, .parse(s.period)) catch ""} onchange={hooks.bind(setTitle, .{st})} />
+                    </kit.Field>
+                    <div class="kit-field">
+                        <span class="kit-label">Map</span>
+                        <kit.ToggleGroup label="Map" name="tv-style" value={@tagName(s.style)} options={choices(engine.Style)} disabled={busy} onchange={hooks.bind(setStyle, .{st})} />
+                    </div>
+                    <div class="kit-field">
+                        <span class="kit-label">Shape</span>
+                        <kit.ToggleGroup label="Shape" name="tv-shape" value={@tagName(s.shape)} options={choices(engine.Shape)} disabled={busy} onchange={hooks.bind(setShape, .{st})} />
+                    </div>
+                    <div class="tv-pair">
+                        <kit.Field label="Length">
+                            <kit.Select name="tv-seconds" value={alloc.print("{d}", .{s.seconds}) catch "0"} options={&lengths} disabled={busy} onchange={hooks.bind(setSeconds, .{st})} />
+                        </kit.Field>
+                        <kit.Field label="Quality">
+                            <kit.Select name="tv-quality" value={alloc.print("{t}-{d}", .{ s.quality, s.fps }) catch ""} options={&qualities} disabled={busy} onchange={hooks.bind(setQuality, .{st})} />
+                        </kit.Field>
+                    </div>
+                    <kit.Field label="Sound">
+                        <kit.Select name="tv-sound" value={@tagName(s.sound)} options={choices(engine.Sound)} disabled={busy} onchange={hooks.bind(setSound, .{st})} />
+                    </kit.Field>
+                    <kit.Switch name="tv-stats" label="Show date and distance" checked={s.stats} disabled={busy} onchange={hooks.bind(setStats, .{st})} />
+
+                    <div class="tv-export">
+                        {if (busy) (
+                            <div class="kit-field">
+                                <span class="kit-label">Exporting… {u.status.percent}%</span>
+                                <kit.Progress percent={u.status.percent} label="Export" />
+                                <kit.Button onclick={hooks.bind(cancelExport, .{})}>Cancel</kit.Button>
+                            </div>
+                        ) else (
+                            <kit.Button variant={.primary} disabled={!ready} onclick={hooks.bind(startExport, .{})}><kit.Icon name={.clapperboard} /> Export video</kit.Button>
+                        )}
+                        {if (u.status.phase == .done) (
+                            <a class="kit-btn" href={u.status.url} download={u.status.name}><kit.Icon name={.download} /> {alloc.print("Save again ({d:.1} MB)", .{u.status.megabytes}) catch "Save again"}</a>
+                        )}
+                        {if (u.status.message.len > 0) (
+                            <span class={if (u.status.phase == .failed) "kit-hint adm-text-err" else "kit-hint"} role="status">{u.status.message}</span>
+                        )}
+                    </div>
+                </aside>
+            </div>
+
+            <section class="kit-card adm-settings adm-card-gap">
+                <div class="adm-settings-row">
+                    <div>
+                        <p class="kit-label">Google Maps Timeline</p>
+                        <p class="kit-hint">On your phone: Google Maps → Your Timeline → settings → Export Timeline data. The file is read in this browser; only the places, dates and rough routes are saved. Importing again keeps your edits.</p>
+                    </div>
+                    <div class="adm-inline-fields">
+                        <label class={if (u.importing.len > 0) "kit-btn kit-btn-primary is-disabled" else "kit-btn kit-btn-primary"}>
+                            <kit.Icon name={.upload} /> {if (u.importing.len > 0) u.importing else "Import Timeline.json"}
+                            <input id="tv-file" type="file" accept=".json,application/json" hidden onchange={hooks.bind(importFile, .{ line, st })} />
+                        </label>
+                    </div>
+                </div>
+                <div class="adm-settings-row">
+                    <div>
+                        <p class="kit-label">Your own places</p>
+                        <p class="kit-hint">Add places Google missed. To correct one, use the pencil next to it below.</p>
+                    </div>
+                    <div class="adm-inline-fields">
+                        <button type="button" class="kit-btn" onclick={hooks.bind(openNew, .{ line, st })}><kit.Icon name={.plus} /> Add a place</button>
+                    </div>
+                </div>
+            </section>
+
+            <dialog id="tv-dialog" class="adm-dialog tv-dialog" aria-labelledby="tv-dialog-title">
+                <form id="tv-form" action={save_action} class="adm-dialog-body">
+                    <h2 id="tv-dialog-title" class="adm-dialog-title">{if (u.editing == 0) "Add a place" else "Edit place"}</h2>
+                    <kit.FlashAlert flash={data.flash} />
+                    <input type="hidden" id="tv-id" name="id" value="0" />
+                    <div class="kit-field tv-find">
+                        <label class="kit-label" for="tv-place">Place</label>
+                        <input class="kit-input" id="tv-place" name="place" required maxlength="80" autocomplete="off" placeholder="Search, or click on the map" oninput={hooks.bind(findCity, .{st})} />
+                        {if (u.query.len > 1) (
+                            <div class="tv-found">
+                                {for (u.found, 0..) |c, i| (
+                                    <button type="button" onclick={hooks.bind(pickCity, .{ st, i })}>{c.name} <span class="kit-hint">{places.countryName(c.country)}</span></button>
+                                )}
+                                <button type="button" onclick={hooks.bind(searchMap, .{st})}><kit.Icon name={.search} /> Search OpenStreetMap for “{u.query}”</button>
+                            </div>
+                        )}
+                    </div>
+                    <div class="tv-map">
+                        <canvas id="tv-map" aria-label="Map: click to set the position" onclick={hooks.bind(pickPoint, .{st})}></canvas>
+                        <div class="tv-map-zoom">
+                            <button type="button" class="kit-btn kit-btn-icon" title="Zoom in" aria-label="Zoom in" onclick={zoomIn}><kit.Icon name={.plus} /></button>
+                            <button type="button" class="kit-btn kit-btn-icon" title="Zoom out" aria-label="Zoom out" onclick={zoomOut}><kit.Icon name={.minus} /></button>
+                        </div>
+                        <a class="tv-map-credit" href="https://www.openstreetmap.org/copyright" target="_blank" rel="noopener">© OpenStreetMap contributors</a>
+                    </div>
+                    <div class="tv-fields">
+                        <kit.Field label="Arrived"><input class="kit-input" id="tv-arrived" name="arrived" type="date" required max={props.today} /></kit.Field>
+                        <kit.Field label="Left"><input class="kit-input" id="tv-left" name="left" type="date" /></kit.Field>
+                        <kit.Field label="Reached by">
+                            <select class="kit-select" id="tv-mode" name="mode"><ModeOptions mode={.auto} /></select>
+                        </kit.Field>
+                        <kit.Field label="Country"><input class="kit-input" id="tv-country" name="country" maxlength="60" /></kit.Field>
+                        <kit.Field label="Latitude"><input class="kit-input" id="tv-lat" name="lat" type="number" step="any" min="-90" max="90" required onchange={typedPoint} /></kit.Field>
+                        <kit.Field label="Longitude"><input class="kit-input" id="tv-lng" name="lng" type="number" step="any" min="-180" max="180" required onchange={typedPoint} /></kit.Field>
+                    </div>
+                    <div class="kit-field">
+                        <span class="kit-label">Photos</span>
+                        {if (editing) |stop| (
+                            <div class="tv-photos">
+                                {for (stop.photos) |photo| (
+                                    <div key={photo.id} class="tv-photo">
+                                        <img src={alloc.print("/admin/travel/photos/{d}", .{photo.id}) catch ""} alt="" loading="lazy" />
+                                        <button type="button" class="kit-btn kit-btn-icon" title="Remove photo" aria-label="Remove photo" onclick={hooks.bind(removePhoto, .{ line, photo.id })}><kit.Icon name={.x} /></button>
+                                    </div>
+                                )}
+                                {if (stop.photos.len < store.max_photos) (
+                                    <label class={if (u.uploading.len > 0) "tv-photo-add is-disabled" else "tv-photo-add"}>
+                                        <kit.Icon name={.image} /> {if (u.uploading.len > 0) u.uploading else "Add photos"}
+                                        <input id="tv-photo-files" type="file" accept="image/*" multiple hidden onchange={hooks.bind(addPhotos, .{ line, st })} />
+                                    </label>
+                                )}
+                            </div>
+                        ) else (
+                            <span class="kit-hint">Save the place first, then add photos with its pencil.</span>
+                        )}
+                        {if (u.photo_error.len > 0) (<span class="kit-hint adm-text-err" role="alert">{u.photo_error}</span>)}
+                    </div>
+                    <div class="adm-dialog-actions">
+                        <button type="button" class="kit-btn kit-btn-ghost" onclick={closeDialog}>Cancel</button>
+                        <kit.Button variant={.primary} type={.submit} disabled={save_action.pending}>{if (save_action.pending) "Saving…" else if (u.editing == 0) "Add place" else "Save"}</kit.Button>
+                    </div>
+                </form>
+            </dialog>
+
+            {if (data.removed) |gone| (
+                <div class="kit-card tv-undo adm-card-gap" role="status">
+                    <span>Deleted {gone.place}.</span>
+                    <button type="button" class="kit-btn" onclick={hooks.bind(restoreStop, .{ line, gone.id })}><kit.Icon name={.undo_2} /> Undo</button>
+                </div>
+            )}
+
+            {if (shown.len > 0) (
+                <section class="kit-card adm-card-gap">
+                    <div class="kit-card-head">
+                        <span>Stops in this period</span>
+                        <span class="kit-hint">{shown.len}</span>
+                    </div>
+                    <div class="adm-list">
+                        {for (shown) |stop| (
+                            <div key={stop.id} class={if (stop.hidden) "tv-stop is-hidden" else "tv-stop"}>
+                                <button type="button" class="kit-btn kit-btn-ghost kit-btn-icon" title="Show in the film" aria-label="Show in the film" disabled={busy or stop.hidden} onclick={hooks.bind(showStop, .{ line, stop.id })}><kit.Icon name={.map_pin} /></button>
+                                <div class="tv-stop-name">
+                                    <input class="kit-input" name="place" value={stop.place} maxlength="80" aria-label="Place" onchange={hooks.bind(renameStop, .{ line, stop.id })} />
+                                    <span class="kit-hint">{countryLine(alloc, stop)}</span>
+                                    {if (stop.photos.len > 0) (<span class="kit-hint tv-count" title="Photos"><kit.Icon name={.image} /> {stop.photos.len}</span>)}
+                                </div>
+                                <span class="tv-stop-dates">{day.range(alloc, stop.arrived, stop.left)}</span>
+                                <select class="kit-select" name="mode" aria-label="Reached by" onchange={hooks.bind(setMode, .{ line, stop.id })}><ModeOptions mode={stop.mode} /></select>
+                                <label class="adm-check">
+                                    <input type="checkbox" name="shown" checked={!stop.hidden} onchange={hooks.bind(setHidden, .{ line, stop.id, !stop.hidden })} />
+                                    <span>Show</span>
+                                </label>
+                                <div class="tv-stop-tools">
+                                    <button type="button" class="kit-btn kit-btn-ghost kit-btn-icon" title="Edit" aria-label="Edit" onclick={hooks.bind(openStop, .{ line, st, stop.id })}><kit.Icon name={.pencil} /></button>
+                                    <button type="button" class="kit-btn kit-btn-ghost kit-btn-icon kit-btn-danger" title="Delete" aria-label="Delete" onclick={hooks.bind(removeStop, .{ line, stop.id })}><kit.Icon name={.trash} /></button>
+                                </div>
+                            </div>
+                        )}
+                    </div>
+                </section>
+            )}
+        </div>
+    );
+}
+
+fn ModeOptions(allocator: zx.Allocator, props: struct { mode: Stop.Mode }) zx.Component {
+    return (
+        <fragment @{allocator}>
+            {for (std.enums.values(Stop.Mode)) |m| (
+                <option value={@tagName(m)} selected={m == props.mode}>{m.label()}</option>
+            )}
+        </fragment>
+    );
+}
+
+const qualities = blk: {
+    var out: [6]kit.Option = undefined;
+    var i: usize = 0;
+    for ([_]engine.Quality{ .hd, .qhd, .uhd }) |q| for ([_][]const u8{ "30", "60" }) |fps| {
+        out[i] = .{ .value = @tagName(q) ++ "-" ++ fps, .label = q.label() ++ " · " ++ fps ++ " fps" };
+        i += 1;
+    };
+    break :blk out;
+};
+
+fn choices(comptime E: type) []const kit.Option {
+    return comptime blk: {
+        const values = std.enums.values(E);
+        var out: [values.len]kit.Option = undefined;
+        for (values, &out) |v, *o| o.* = .{ .value = @tagName(v), .label = v.label() };
+        const final = out;
+        break :blk &final;
+    };
+}
+
+fn latestYear(arena: zx.Allocator, stops: []const Stop) []const u8 {
+    const all = years(arena, stops);
+    return if (all.len > 0) all[0].value else "all";
+}
+
+fn years(arena: zx.Allocator, stops: []const Stop) []const kit.Option {
+    if (stops.len == 0) return &.{};
+    const first = day.of(stops[0].arrived).year;
+    var year = first;
+    for (stops) |s| year = @max(year, day.of(s.left).year);
+    var out: std.ArrayList(kit.Option) = .empty;
+    while (year >= first) : (year -= 1) {
+        const n: u32 = @intCast(@max(0, year));
+        out.append(arena, .{
+            .value = arena.print("y{d}", .{n}) catch break,
+            .label = arena.print("{d}", .{n}) catch break,
+        }) catch break;
+    }
+    return out.items;
+}
+
+fn tripOptions(arena: zx.Allocator, stops: []const Stop) []const kit.Option {
+    const trips = period.trips(arena, stops) catch return &.{};
+    const out = arena.alloc(kit.Option, trips.len) catch return &.{};
+    for (trips, 0..) |t, i| {
+        const start = if (t.stops[0].home) t.stops[0].left else t.stops[0].arrived;
+        out[trips.len - 1 - i] = .{
+            .value = arena.print("t{d}", .{i}) catch "",
+            .label = arena.print("{s} · {s}", .{ period.tripName(arena, t) catch "Trip", day.monthYear(arena, start) }) catch "",
+        };
+    }
+    return out;
+}
+
+fn countryLine(arena: zx.Allocator, stop: Stop) []const u8 {
+    var buf: [8]u8 = undefined;
+    return arena.print("{s} {s}{s}", .{ places.flag(&buf, stop.country), places.countryName(stop.country), if (stop.home) " · Home" else "" }) catch "";
+}
+
+// --- Server --- //
+
+fn settle(arena: zx.Allocator, line: *zx.State(Timeline), result: anyerror!void) void {
+    var next = line.get();
+    next.flash = null;
+    next.removed = null;
+    result catch |err| {
+        const known = store.message(err);
+        if (known == null) std.log.err("travel: {any}", .{err});
+        next.flash = .{ .kind = .err, .text = known orelse "Couldn't save that. Check the server logs." };
+        return line.set(next);
+    };
+    next.stops = store.list(arena) catch next.stops;
+    line.set(next);
+}
+
+const SaveInput = struct {
+    id: i64 = 0,
+    place: []const u8,
+    country: []const u8 = "",
+    lat: f64,
+    lng: f64,
+    arrived: []const u8,
+    left: []const u8 = "",
+    mode: Stop.Mode = .auto,
+};
+
+pub fn saveStop(a: *zx.server.Action, line: *zx.State(Timeline)) void {
+    const f = a.form(SaveInput);
+    const entry: store.Entry = .{ .place = f.place, .country = f.country, .lat = f.lat, .lng = f.lng, .arrived = f.arrived, .left = f.left, .mode = f.mode };
+    settle(a.arena, line, if (f.id == 0) store.add(a.arena, entry) else store.edit(a.arena, f.id, entry));
+}
+
+pub fn renameStop(e: *zx.server.Event, line: *zx.State(Timeline), id: i64) void {
+    settle(e.arena, line, store.update(id, .{ .place = e.value() orelse return }));
+}
+
+pub fn setMode(e: *zx.server.Event, line: *zx.State(Timeline), id: i64) void {
+    const mode = std.meta.stringToEnum(Stop.Mode, e.value() orelse return) orelse return;
+    settle(e.arena, line, store.update(id, .{ .mode = mode }));
+}
+
+pub fn setHidden(e: *zx.server.Event, line: *zx.State(Timeline), id: i64, hidden: bool) void {
+    settle(e.arena, line, store.update(id, .{ .hidden = hidden }));
+}
+
+pub fn removeStop(e: *zx.server.Event, line: *zx.State(Timeline), id: i64) void {
+    const gone = for (line.get().stops) |s| {
+        if (s.id == id) break s;
+    } else return;
+    settle(e.arena, line, store.remove(id));
+    var next = line.get();
+    if (next.flash != null) return;
+    next.removed = .{ .id = id, .place = gone.place };
+    line.set(next);
+}
+
+pub fn removePhoto(e: *zx.server.Event, line: *zx.State(Timeline), id: i64) void {
+    settle(e.arena, line, store.removePhoto(e.arena, id));
+}
+
+pub fn restoreStop(e: *zx.server.Event, line: *zx.State(Timeline), id: i64) void {
+    settle(e.arena, line, store.restore(id));
+}
+
+// --- Client --- //
+
+const client = struct {
+    var io: std.Io = undefined;
+    var line: ?*zx.State(Timeline) = null;
+    var ui: ?*zx.State(Ui) = null;
+    var applied: u64 = 0;
+    var queued = false;
+    var borders_asked = false;
+
+    fn sync(component_io: std.Io, line_st: *zx.State(Timeline), ui_st: *zx.State(Ui)) void {
+        io = component_io;
+        line = line_st;
+        ui = ui_st;
+        if (queued) return;
+        queued = true;
+        _ = web.window().requestAnimationFrame(.fromFn(apply, .{ .once = true }));
+    }
+
+    // After the render, once the canvas is on the page.
+    fn apply(_: []const zx.client.js.Value) void {
+        queued = false;
+        const timeline = (line orelse return).get();
+        const settings = (ui orelse return).get().settings;
+        if (!engine.attached()) {
+            const doc = web.document();
+            defer doc.deinit();
+            const el = doc.getElementById("tv-canvas") orelse return;
+            applied = 0;
+            engine.attach(el.as(web.HtmlCanvasElement), onStatus);
+        }
+        if (!borders_asked) {
+            borders_asked = true;
+            var http: zx.http.Client = .{ .io = io, .allocator = zx.allocator };
+            http.fetchThen(.{ .url = "/travel/countries.bin" }, {}, onBorders);
+        }
+        var hash: std.hash.Wyhash = .init(1);
+        std.hash.autoHashStrat(&hash, settings, .Deep);
+        for (timeline.stops) |s| {
+            hash.update(s.place);
+            hash.update(s.route);
+            std.hash.autoHash(&hash, .{ s.id, s.arrived, s.left, s.mode, s.hidden, @as(u64, @bitCast(s.lat)), @as(u64, @bitCast(s.lng)) });
+            hash.update(s.country);
+            for (s.photos) |photo| std.hash.autoHash(&hash, photo.id);
+        }
+        const key = hash.final();
+        if (key == applied) return;
+        applied = key;
+        engine.configure(timeline.stops, settings);
+    }
+
+    fn onBorders(_: void, result: zx.http.Client.Error!zx.http.Client.Result) void {
+        const res = result catch return;
+        if (res.status.class() != .success) return;
+        engine.setBorders(zx.allocator.dupe(u8, res.body) catch return);
+    }
+
+    fn onStatus(status: engine.Status) void {
+        const st = ui orelse return;
+        var next = st.get();
+        next.status = status;
+        st.set(next);
+    }
+
+    fn leave() void {
+        if (comptime zx.platform.role != .client) return;
+        line = null;
+        ui = null;
+        applied = 0;
+        engine.detach();
+        picker.detach();
+    }
+
+    fn setField(id: []const u8, value: []const u8) void {
+        const doc = web.document();
+        defer doc.deinit();
+        const el = doc.getElementById(id) orelse return;
+        defer el.deinit();
+        el.as(web.HtmlInputElement).setValue(value);
+    }
+
+    fn setPoint(at: travel.geo.Point) void {
+        var buf: [32]u8 = undefined;
+        setField("tv-lat", std.fmt.bufPrint(&buf, "{d:.4}", .{at.lat}) catch return);
+        setField("tv-lng", std.fmt.bufPrint(&buf, "{d:.4}", .{at.lng}) catch return);
+    }
+
+    fn field(id: []const u8, buf: []u8) []const u8 {
+        const doc = web.document();
+        defer doc.deinit();
+        const el = doc.getElementById(id) orelse return "";
+        defer el.deinit();
+        const value = el.as(web.HtmlInputElement).value(zx.allocator) catch return "";
+        defer zx.allocator.free(value);
+        const n = @min(value.len, buf.len);
+        @memcpy(buf[0..n], value[0..n]);
+        return buf[0..n];
+    }
+};
+
+fn togglePlay() void {
+    if (comptime zx.platform.role == .client) engine.toggle();
+}
+
+fn seek(e: zx.client.Event) void {
+    if (comptime zx.platform.role != .client) return;
+    const at = std.fmt.parseFloat(f64, e.value() orelse return) catch return;
+    engine.seek(at / 1000);
+}
+
+fn startExport() void {
+    if (comptime zx.platform.role == .client) engine.start();
+}
+
+fn cancelExport() void {
+    if (comptime zx.platform.role == .client) engine.cancel();
+}
+
+fn showStop(_: zx.client.Event, line: *zx.State(Timeline), id: i64) void {
+    if (comptime zx.platform.role != .client) return;
+    for (line.get().stops) |s| if (s.id == id) return engine.show(s);
+}
+
+fn setPeriod(e: zx.client.Event, st: *zx.State(Ui)) void {
+    const value = e.value() orelse return;
+    var next = st.get();
+    next.custom = std.mem.eql(u8, value, "custom");
+    next.settings.period = if (next.custom) dates(next) else value;
+    st.set(next);
+}
+
+fn setFrom(e: zx.client.Event, st: *zx.State(Ui)) void {
+    var next = st.get();
+    next.from = e.value() orelse "";
+    next.settings.period = dates(next);
+    st.set(next);
+}
+
+fn setTo(e: zx.client.Event, st: *zx.State(Ui)) void {
+    var next = st.get();
+    next.to = e.value() orelse "";
+    next.settings.period = dates(next);
+    st.set(next);
+}
+
+fn dates(u: Ui) []const u8 {
+    return std.fmt.allocPrint(zx.allocator, "{s}..{s}", .{ u.from, u.to }) catch "all";
+}
+
+fn setTitle(e: zx.client.Event, st: *zx.State(Ui)) void {
+    var next = st.get();
+    next.settings.title = e.value() orelse "";
+    st.set(next);
+}
+
+fn setStyle(e: zx.client.Event, st: *zx.State(Ui)) void {
+    var next = st.get();
+    next.settings.style = std.meta.stringToEnum(engine.Style, e.value() orelse return) orelse return;
+    st.set(next);
+}
+
+fn setShape(e: zx.client.Event, st: *zx.State(Ui)) void {
+    var next = st.get();
+    next.settings.shape = std.meta.stringToEnum(engine.Shape, e.value() orelse return) orelse return;
+    st.set(next);
+}
+
+fn setSeconds(e: zx.client.Event, st: *zx.State(Ui)) void {
+    var next = st.get();
+    next.settings.seconds = std.fmt.parseInt(u32, e.value() orelse return, 10) catch return;
+    st.set(next);
+}
+
+fn setQuality(e: zx.client.Event, st: *zx.State(Ui)) void {
+    const value = e.value() orelse return;
+    const dash = std.mem.indexOfScalar(u8, value, '-') orelse return;
+    var next = st.get();
+    next.settings.quality = std.meta.stringToEnum(engine.Quality, value[0..dash]) orelse return;
+    next.settings.fps = std.fmt.parseInt(u32, value[dash + 1 ..], 10) catch return;
+    st.set(next);
+}
+
+fn setSound(e: zx.client.Event, st: *zx.State(Ui)) void {
+    var next = st.get();
+    next.settings.sound = std.meta.stringToEnum(engine.Sound, e.value() orelse return) orelse return;
+    st.set(next);
+}
+
+fn setStats(_: zx.client.Event, st: *zx.State(Ui)) void {
+    var next = st.get();
+    next.settings.stats = !next.settings.stats;
+    st.set(next);
+}
+
+fn dialog() ?web.HtmlDialogElement {
+    const doc = web.document();
+    defer doc.deinit();
+    const el = doc.getElementById("tv-dialog") orelse return null;
+    return el.as(web.HtmlDialogElement);
+}
+
+fn closeDialog() void {
+    if (comptime zx.platform.role != .client) return;
+    const d = dialog() orelse return;
+    defer d.deinit();
+    d.close(null);
+}
+
+fn saved(outcome: zx.ActionHandle.Outcome) void {
+    if (comptime zx.platform.role != .client) return;
+    const line = client.line orelse return;
+    if (outcome == .ok and line.get().flash == null) closeDialog();
+}
+
+fn openNew(_: zx.client.Event, line: *zx.State(Timeline), st: *zx.State(Ui)) void {
+    openDialog(line, st, null);
+}
+
+fn openStop(_: zx.client.Event, line: *zx.State(Timeline), st: *zx.State(Ui), id: i64) void {
+    for (line.get().stops) |s| if (s.id == id) return openDialog(line, st, s);
+}
+
+fn openDialog(line: *zx.State(Timeline), st: *zx.State(Ui), stop: ?Stop) void {
+    if (comptime zx.platform.role != .client) return;
+    var data = line.get();
+    if (data.flash != null) {
+        data.flash = null;
+        line.set(data);
+    }
+    var next = st.get();
+    next.editing = if (stop) |s| s.id else 0;
+    next.query = "";
+    next.photo_error = "";
+    st.set(next);
+
+    var arena: std.heap.ArenaAllocator = .init(zx.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    client.setField("tv-id", a.print("{d}", .{next.editing}) catch return);
+    client.setField("tv-place", if (stop) |s| s.place else "");
+    client.setField("tv-country", if (stop) |s| places.countryName(s.country) else "");
+    client.setField("tv-arrived", if (stop) |s| day.iso(a, s.arrived) else "");
+    client.setField("tv-left", if (stop) |s| day.iso(a, s.left) else "");
+    client.setField("tv-mode", @tagName(if (stop) |s| s.mode else .auto));
+    if (stop) |s| client.setPoint(s.point()) else {
+        client.setField("tv-lat", "");
+        client.setField("tv-lng", "");
+    }
+
+    const d = dialog() orelse return;
+    defer d.deinit();
+    d.showModal();
+    const doc = web.document();
+    defer doc.deinit();
+    const el = doc.getElementById("tv-map") orelse return;
+    picker.attach(el.as(web.HtmlCanvasElement));
+    picker.show(if (stop) |s| s.point() else null, 11);
+}
+
+fn zoomIn() void {
+    if (comptime zx.platform.role == .client) picker.zoomBy(1);
+}
+
+fn zoomOut() void {
+    if (comptime zx.platform.role == .client) picker.zoomBy(-1);
+}
+
+fn typedPoint(_: zx.client.Event) void {
+    if (comptime zx.platform.role != .client) return;
+    var buf: [2][32]u8 = undefined;
+    const at: travel.geo.Point = .{
+        .lat = std.fmt.parseFloat(f64, client.field("tv-lat", &buf[0])) catch return,
+        .lng = std.fmt.parseFloat(f64, client.field("tv-lng", &buf[1])) catch return,
+    };
+    if (at.valid()) picker.show(at, 11);
+}
+
+fn pickPoint(e: zx.client.Event, st: *zx.State(Ui)) void {
+    if (comptime zx.platform.role != .client) return;
+    const at = picker.pick(e.native(web.MouseEvent)) orelse return;
+    client.setPoint(at);
+    const near = (travel_worker.near(zx.allocator, at.lat, at.lng) catch null) orelse return;
+    client.setField("tv-country", places.countryName(near.country));
+    var buf: [128]u8 = undefined;
+    if (client.field("tv-place", &buf).len == 0) client.setField("tv-place", near.name);
+    var next = st.get();
+    next.query = "";
+    st.set(next);
+}
+
+/// Finds villages and sights the built-in list of cities doesn't have.
+fn searchMap(e: zx.client.Event, st: *zx.State(Ui)) void {
+    if (comptime zx.platform.role != .client) return;
+    var next = st.get();
+    next.found = lookUp(e.io, next.query) catch |err| blk: {
+        std.log.warn("travel: map search failed: {t}", .{err});
+        break :blk &.{};
+    };
+    st.set(next);
+}
+
+fn lookUp(io: std.Io, query: []const u8) ![]const City {
+    const a = zx.allocator;
+    var url: std.Io.Writer.Allocating = .init(a);
+    defer url.deinit();
+    try url.writer.writeAll("https://nominatim.openstreetmap.org/search?format=jsonv2&addressdetails=1&accept-language=en&limit=6&q=");
+    try std.Uri.Component.percentEncode(&url.writer, query, struct {
+        fn plain(c: u8) bool {
+            return std.ascii.isAlphanumeric(c);
+        }
+    }.plain);
+    var http: zx.http.Client = .{ .io = io, .allocator = a };
+    defer http.deinit();
+    const res = try http.fetch(.{ .url = url.written() });
+    if (res.status.class() != .success) return error.SearchFailed;
+    const Hit = struct { name: []const u8 = "", lat: []const u8, lon: []const u8, address: struct { country_code: []const u8 = "" } = .{} };
+    const hits = try std.json.parseFromSliceLeaky([]const Hit, a, res.body, .{ .ignore_unknown_fields = true, .allocate = .alloc_always });
+    var out: std.ArrayList(City) = .empty;
+    for (hits) |h| if (h.name.len > 0 and h.name.len <= 80) try out.append(a, .{
+        .name = h.name,
+        .country = try std.ascii.allocUpperString(a, h.address.country_code),
+        .lat = try std.fmt.parseFloat(f64, h.lat),
+        .lng = try std.fmt.parseFloat(f64, h.lon),
+        .people_k = 0,
+    });
+    return out.items;
+}
+
+fn findCity(e: zx.client.Event, st: *zx.State(Ui)) void {
+    if (comptime zx.platform.role != .client) return;
+    const query = zx.allocator.dupe(u8, e.value() orelse "") catch return;
+    const found = travel_worker.search(zx.allocator, query) catch |err| {
+        return std.log.warn("travel: city search failed: {t}", .{err});
+    };
+    var next = st.get();
+    next.found = found;
+    next.query = query;
+    st.set(next);
+}
+
+fn pickCity(_: zx.client.Event, st: *zx.State(Ui), index: usize) void {
+    if (comptime zx.platform.role != .client) return;
+    var next = st.get();
+    if (index >= next.found.len) return;
+    const c = next.found[index];
+    client.setField("tv-place", c.name);
+    client.setField("tv-country", places.countryName(c.country));
+    client.setPoint(.{ .lat = c.lat, .lng = c.lng });
+    picker.show(.{ .lat = c.lat, .lng = c.lng }, 11);
+    next.query = "";
+    st.set(next);
+}
+
+fn importFile(e: zx.client.Event, line: *zx.State(Timeline), st: *zx.State(Ui)) void {
+    if (comptime zx.platform.role != .client) return;
+    const input = e.native(web.Event).target() orelse return;
+    defer input.deinit();
+    const files = input.as(web.HtmlInputElement).files() orelse return;
+    defer files.deinit();
+    const file = files.item(0) orelse return;
+    defer file.deinit();
+
+    busyWith(st, "Reading…");
+    const notice: kit.Flash = if (readTimeline(e.io, file, line, st)) |count|
+        .{ .kind = .ok, .text = std.fmt.allocPrint(zx.allocator, "Imported {d} stops. Short stopovers start hidden; tick Show to include them.", .{count}) catch "Imported." }
+    else |err| blk: {
+        std.log.warn("travel: import failed: {t}", .{err});
+        break :blk .{ .kind = .err, .text = switch (err) {
+            error.NotTimeline => "That isn't a Google Timeline export. Choose the Timeline.json from Google Maps.",
+            error.NoVisits => "That file has no visits in it.",
+            error.SaveFailed => "The timeline couldn't be saved. Check the server logs.",
+            else => "The file couldn't be read in this browser.",
+        } };
+    };
+    client.setField("tv-file", "");
+    var next = st.get();
+    next.importing = "";
+    next.notice = notice;
+    if (notice.kind == .ok and std.mem.eql(u8, next.settings.period, "all")) next.settings.period = latestYear(zx.allocator, line.get().stops);
+    st.set(next);
+}
+
+fn readTimeline(io: std.Io, file: web.File, line: *zx.State(Timeline), st: *zx.State(Ui)) !usize {
+    var arena: std.heap.ArenaAllocator = .init(zx.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+
+    const buffer = try zx.client.js.awaitValue(file.arrayBuffer().h);
+    defer buffer.deinit();
+    const found = try travel_worker.import(a, try buffer.bytesAlloc(a));
+    switch (found.problem) {
+        .none => {},
+        .not_timeline => return error.NotTimeline,
+        .no_visits => return error.NoVisits,
+    }
+
+    busyWith(st, "Saving…");
+    var http: zx.http.Client = .{ .io = io, .allocator = a };
+    defer http.deinit();
+    const res = try http.fetch(.{ .url = "/admin/travel/import", .method = .PUT, .payload = found.json });
+    if (res.status.class() != .success) return error.SaveFailed;
+    line.set(.{ .stops = try zx.util.zxon.parse([]const Stop, zx.allocator, try zx.allocator.dupe(u8, res.body), .{}) });
+    return found.stops;
+}
+
+fn addPhotos(e: zx.client.Event, line: *zx.State(Timeline), st: *zx.State(Ui)) void {
+    if (comptime zx.platform.role != .client) return;
+    const input = e.native(web.Event).target() orelse return;
+    defer input.deinit();
+    const files = input.as(web.HtmlInputElement).files() orelse return;
+    defer files.deinit();
+    const stop = st.get().editing;
+    var failed: []const u8 = "";
+    const count = files.length();
+    for (0..count) |i| {
+        const file = files.item(@intCast(i)) orelse continue;
+        defer file.deinit();
+        uploading(st, std.fmt.allocPrint(zx.allocator, "Adding {d} of {d}…", .{ i + 1, count }) catch "Adding…", "");
+        failed = sendPhoto(e.io, file, stop, line) catch |err| blk: {
+            std.log.warn("travel: photo failed: {t}", .{err});
+            break :blk "This browser can't open that photo. Try a JPEG or PNG.";
+        };
+        if (failed.len > 0) break;
+    }
+    client.setField("tv-photo-files", "");
+    uploading(st, "", failed);
+}
+
+fn uploading(st: *zx.State(Ui), label: []const u8, problem: []const u8) void {
+    var next = st.get();
+    next.uploading = label;
+    next.photo_error = problem;
+    st.set(next);
+}
+
+/// Returns what went wrong, or nothing.
+fn sendPhoto(io: std.Io, file: web.File, stop: i64, line: *zx.State(Timeline)) ![]const u8 {
+    var arena: std.heap.ArenaAllocator = .init(zx.allocator);
+    defer arena.deinit();
+    const a = arena.allocator();
+    const small = try engine.Photos.shrink(a, file);
+    var http: zx.http.Client = .{ .io = io, .allocator = a };
+    defer http.deinit();
+    const url = try a.print("/admin/travel/photos?stop={d}&width={d}&height={d}", .{ stop, small.width, small.height });
+    const res = try http.fetch(.{ .url = url, .method = .PUT, .payload = small.bytes });
+    if (res.status.class() != .success) return try zx.allocator.dupe(u8, res.body);
+    line.set(.{ .stops = try zx.util.zxon.parse([]const Stop, zx.allocator, try zx.allocator.dupe(u8, res.body), .{}) });
+    return "";
+}
+
+fn busyWith(st: *zx.State(Ui), label: []const u8) void {
+    var next = st.get();
+    next.importing = label;
+    next.notice = null;
+    st.set(next);
+}
+
+const travel_worker = zx.worker(@import("worker.zig"));
+
+pub const options: zx.Page.Options = .{
+    .methods = &.{ .GET, .POST },
+    .rendering = .request,
+};
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const web = zx.client.web;
+const travel = @import("../../../travel.zig");
+const store = travel.store;
+const day = travel.day;
+const places = travel.places;
+const period = travel.period;
+const Stop = travel.Stop;
+const City = @import("../../../travel/cities.zig").City;
+const engine = @import("film/engine.zig");
+const picker = @import("picker.zig");

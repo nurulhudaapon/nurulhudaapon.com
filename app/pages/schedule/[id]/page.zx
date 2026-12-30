@@ -1,12 +1,12 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
-    ctx.data.set("robots", "noindex, nofollow");
-    ctx.data.set("og_image", "/og/schedule.png");
+pub fn Page(ctx: zx.Page) !zx.Component {
+    ctx.store.set("robots", "noindex, nofollow");
+    ctx.store.set("og_image", "/og/schedule.png");
     ctx.response.headers.append("Cache-Control", "no-store");
 
     const id = ctx.request.params.get("id") orelse "";
     const record = try booking.get(ctx.arena, ctx.io, id) orelse {
         ctx.response.setStatus(.not_found);
-        ctx.data.set("title", "Meeting not found - Nurul Huda (Apon)");
+        ctx.store.set("title", "Meeting not found - Nurul Huda (Apon)");
         return (
             <main @allocator={ctx.arena} class="page-inner page-schedule">
                 <div class="page-inner-content">
@@ -29,8 +29,8 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     const has_call = record.meet_url != null or settings.meetingUrl(ctx.arena) != null;
     const join_url = try ctx.arena.print("/meet?id={s}", .{record.id});
     const date = try slots.formatDate(ctx.arena, record.starts_at, slots.config.utc_offset_s);
-    ctx.data.set("title", title);
-    ctx.data.set("description", try ctx.arena.print("{s} · {d} minute meeting", .{ date, minutes }));
+    ctx.store.set("title", title);
+    ctx.store.set("description", try ctx.arena.print("{s} · {d} minute meeting", .{ date, minutes }));
 
     return (
         <main @allocator={ctx.arena} class="page-inner page-schedule">
@@ -93,7 +93,7 @@ const Status = struct {
     }
 };
 
-pub const options: zx.PageOptions = .{ .rendering = .request };
+pub const options: zx.Page.Options = .{ .rendering = .request };
 
 const std = @import("std");
 const zx = @import("zx");

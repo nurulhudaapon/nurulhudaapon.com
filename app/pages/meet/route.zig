@@ -1,4 +1,4 @@
-pub fn GET(ctx: zx.RouteContext) !void {
+pub fn GET(ctx: zx.Route) !void {
     const id = ctx.request.query.get("id") orelse "";
     const target = try zx.db.row(ctx.arena, struct { url: ?[]const u8 },
         \\SELECT COALESCE(b.meet_url,
@@ -19,7 +19,7 @@ pub fn GET(ctx: zx.RouteContext) !void {
     ctx.response.redirect(url, .found);
 }
 
-pub const options: zx.RouteOptions = .{ .rendering = .request };
+pub const options: zx.Route.Options = .{ .rendering = .request };
 
 const zx = @import("zx");
 const std = @import("std");

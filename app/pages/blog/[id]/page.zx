@@ -1,10 +1,10 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     const slug = ctx.request.params.get("id") orelse return error.MissingParameter;
     const post = try posts.get(ctx.arena, ctx.io, slug, .markdown);
     const content = try html(ctx.arena, post);
     const cover = if (post.cover) |c| try coverInfo(ctx.arena, c) else null;
-    ctx.data.set("title", post.seo_title orelse post.title);
-    ctx.data.set("description", post.seo_description orelse post.brief);
+    ctx.store.set("title", post.seo_title orelse post.title);
+    ctx.store.set("description", post.seo_description orelse post.brief);
 
     return (
         <main @allocator={ctx.arena} class="page-inner page-post">
@@ -67,7 +67,7 @@ fn coverInfo(arena: zx.Allocator, src: []const u8) !?Cover {
     };
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .rendering = .request,
     .caching = .tag("7d"),
 };

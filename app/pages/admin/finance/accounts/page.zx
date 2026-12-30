@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     const accounts = try finance.accounts.list(ctx.arena);
     const asset_classes = try finance.classes.list(ctx.arena);
     const groups = try finance.accounts.groups(ctx.arena);
@@ -317,7 +317,7 @@ const row_menu = struct {
     const web = zx.client.web;
 };
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

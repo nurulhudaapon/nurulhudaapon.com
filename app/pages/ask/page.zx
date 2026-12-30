@@ -1,6 +1,6 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
-    ctx.data.set("title", "Ask Me Anything - Nurul Huda (Apon)");
-    ctx.data.set("description", "Anonymously ask me anything. I'll answer on social media or when you revisit this page.");
+pub fn Page(ctx: zx.Page) !zx.Component {
+    ctx.store.set("title", "Ask Me Anything - Nurul Huda (Apon)");
+    ctx.store.set("description", "Anonymously ask me anything. I'll answer on social media or when you revisit this page.");
     const visitor_id = visitorId(ctx);
     // List before marking seen so this visit still shows the "New Answer!" badge.
     const questions = try db.forVisitor(ctx.arena, visitor_id);
@@ -27,7 +27,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
-fn visitorId(ctx: zx.PageContext) []const u8 {
+fn visitorId(ctx: zx.Page) []const u8 {
     if (form.visitorCookie(ctx.request)) |id| return id;
     const seed: u64 = @intCast(@divTrunc(std.Io.Timestamp.now(ctx.io, .awake).nanoseconds, 1000));
     var prng = std.Random.DefaultPrng.init(seed);
@@ -41,7 +41,7 @@ fn visitorId(ctx: zx.PageContext) []const u8 {
     return id;
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

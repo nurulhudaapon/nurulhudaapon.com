@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     const filter = std.meta.stringToEnum(db.Filter, ctx.request.query.get("filter") orelse "") orelse .unanswered;
     const back = try ctx.arena.print("/admin/questions?filter={s}", .{@tagName(filter)});
     if (ctx.request.method == .POST) {
@@ -92,7 +92,7 @@ fn QuestionItem(allocator: zx.Allocator, props: struct { q: db.Question, now: i6
     );
 }
 
-fn handle(ctx: zx.PageContext) ![]const u8 {
+fn handle(ctx: zx.Page) ![]const u8 {
     const fd = ctx.request.form();
     const id = try std.fmt.parseInt(i64, fd.get("id") orelse "", 10);
     if (std.mem.eql(u8, fd.get("action") orelse "", "delete")) {
@@ -114,7 +114,7 @@ fn emptyText(filter: db.Filter) []const u8 {
     };
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

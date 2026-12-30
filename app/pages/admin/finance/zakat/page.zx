@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     if (ctx.request.method == .POST) {
         const flag = handle(ctx) catch |err| switch (err) {
             error.InvalidYear, error.InvalidAmount, error.InvalidCurrency, error.InvalidName => "err=invalid",
@@ -134,7 +134,7 @@ pub fn Page(ctx: zx.PageContext) !zx.Component {
     );
 }
 
-fn handle(ctx: zx.PageContext) ![]const u8 {
+fn handle(ctx: zx.Page) ![]const u8 {
     const fd = ctx.request.form();
     const action = fd.get("action") orelse return error.InvalidName;
     if (std.mem.eql(u8, action, "delete")) {
@@ -168,7 +168,7 @@ fn editingCurrency(editing: ?finance.zakat.Entry, c: []const u8) bool {
     return std.ascii.eqlIgnoreCase(e.currency, c);
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

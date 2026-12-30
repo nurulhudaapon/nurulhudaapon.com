@@ -1,4 +1,4 @@
-pub fn GET(ctx: zx.RouteContext) !void {
+pub fn GET(ctx: zx.Route) !void {
     const accounts = try finance.accounts.listAll(ctx.arena);
 
     var aw = std.Io.Writer.Allocating.init(ctx.arena);
@@ -64,7 +64,7 @@ fn isoTime(arena: std.mem.Allocator, raw: []const u8) []const u8 {
     }) catch raw;
 }
 
-pub const options: zx.RouteOptions = .{ .rendering = .request };
+pub const options: zx.Route.Options = .{ .rendering = .request };
 
 const std = @import("std");
 const zx = @import("zx");

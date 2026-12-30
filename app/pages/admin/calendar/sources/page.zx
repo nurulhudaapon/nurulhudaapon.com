@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     ctx.response.headers.append("Cache-Control", "no-store");
 
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
@@ -456,7 +456,7 @@ fn timestamp(io: std.Io) i64 {
     return std.Io.Timestamp.now(io, .real).toSeconds();
 }
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

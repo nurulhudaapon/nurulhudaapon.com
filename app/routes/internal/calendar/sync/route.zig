@@ -1,6 +1,6 @@
 // Syncs one calendar (`?id=`). Only the queue consumer in main.ts reaches it:
 // the worker's fetch handler refuses every /internal/ path from outside.
-pub fn POST(ctx: zx.RouteContext) !void {
+pub fn POST(ctx: zx.Route) !void {
     const id = std.fmt.parseInt(i64, ctx.request.query.get("id") orelse "", 10) catch {
         ctx.response.setStatus(.bad_request);
         return ctx.response.text("missing id");
@@ -13,7 +13,7 @@ pub fn POST(ctx: zx.RouteContext) !void {
     ctx.response.text("ok");
 }
 
-pub const options: zx.RouteOptions = .{ .rendering = .request };
+pub const options: zx.Route.Options = .{ .rendering = .request };
 
 const std = @import("std");
 const zx = @import("zx");

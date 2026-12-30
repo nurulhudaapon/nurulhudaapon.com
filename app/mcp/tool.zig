@@ -6,7 +6,7 @@ const mcp = zx.mcp;
 pub const Context = struct {
     arena: std.mem.Allocator,
     io: std.Io,
-    route: zx.RouteContext,
+    route: zx.Route,
 
     pub fn now(c: *const Context) i64 {
         return std.Io.Timestamp.now(c.io, .real).toSeconds();

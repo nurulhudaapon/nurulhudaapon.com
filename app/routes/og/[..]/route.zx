@@ -1,4 +1,4 @@
-pub fn GET(ctx: zx.RouteContext) !void {
+pub fn GET(ctx: zx.Route) !void {
     const pathname = ctx.request.pathname;
     const name = pathname["/og/".len..(pathname.len - ".png".len)];
 
@@ -32,7 +32,7 @@ pub fn GET(ctx: zx.RouteContext) !void {
     ctx.response.setContentType(.@"image/png");
 }
 
-fn queryText(ctx: zx.RouteContext, name: []const u8) !?[]const u8 {
+fn queryText(ctx: zx.Route, name: []const u8) !?[]const u8 {
     const raw = ctx.request.query.get(name) orelse return null;
     const buf = try ctx.arena.dupe(u8, raw);
     std.mem.replaceScalar(u8, buf, '+', ' ');
@@ -160,7 +160,7 @@ const pages = [_]Props{
     .{ .path = "ask", .title = "Ask Me Anything", .subtitle = &.{"Anonymously ask me anything"} },
 };
 
-fn staticParams(ctx: *zx.StaticContext) !void {
+fn staticParams(ctx: *zx.Static) !void {
     try ctx.params.add(.{ .@"*" = "avatar.png" });
     inline for (pages) |page| {
         try ctx.params.add(.{ .@"*" = page.path ++ ".png" });
@@ -170,7 +170,7 @@ fn staticParams(ctx: *zx.StaticContext) !void {
     }
 }
 
-pub const options = zx.RouteOptions{
+pub const options = zx.Route.Options{
     .rendering = .prerendered,
     .static = staticParams,
 };

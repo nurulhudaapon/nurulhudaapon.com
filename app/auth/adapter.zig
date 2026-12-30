@@ -5,7 +5,7 @@
 const home = "/admin";
 
 pub fn of(ctx: anytype) !Auth {
-    return .init(ctx, .{ .vtable = &store }, .{
+    return .init(ctx, .{ .vtable = &vtable }, .{
         .origin = site.origin(ctx.request),
         .site_name = "nurulhudaapon.com",
         .home = home,
@@ -21,15 +21,14 @@ pub fn url(ctx: anytype, comptime endpoint: Auth.Endpoint) []const u8 {
     return auth.url(ctx.arena, endpoint) catch fallback;
 }
 
-const store = kit.auth.store.vtable(.{ .config = config, .authorize = authorize, .getSession = getSession });
-
-// Kit's own query lacks `email`, and a row must have every field of `Auth.Account`.
-fn getSession(_: ?*anyopaque, arena: std.mem.Allocator, token_hash: []const u8) anyerror!?Auth.Account {
-    return zx.db.row(arena, Auth.Account,
-        \\SELECT provider, account_id AS id, login AS name, '' AS email FROM auth_sessions
-        \\WHERE token_hash = ?1 AND expires_at > unixepoch()
-    , .{token_hash});
-}
+const vtable = kit.auth.store.vtable(.{
+    .config = config,
+    .authorize = authorize,
+    .putSession = store.putSession,
+    .getSession = store.getSession,
+    .deleteSession = store.deleteSession,
+    .passkeys = store.passkeys,
+});
 
 fn config(_: ?*anyopaque, arena: std.mem.Allocator, provider: []const u8) ?Auth.Oauth.Config {
     const id = arena.print("oauth_{s}_client_id", .{provider}) catch return null;
@@ -53,3 +52,4 @@ const kit = @import("kit");
 const Auth = zx.Auth;
 const credentials = @import("../db/credentials.zig");
 const site = @import("../site.zig");
+const store = @import("store.zig");

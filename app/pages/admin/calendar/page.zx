@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.PageContext) !zx.Component {
+pub fn Page(ctx: zx.Page) !zx.Component {
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
     const anchor = if (ctx.request.query.get("week")) |w| week.parseDate(w) orelse now else now;
 
@@ -371,7 +371,7 @@ const background = struct {
     }
 };
 
-pub const options: zx.PageOptions = .{
+pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
 };

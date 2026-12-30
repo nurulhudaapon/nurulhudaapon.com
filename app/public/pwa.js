@@ -21,6 +21,8 @@
         if (data?.type !== "page-updated" || data.url !== location.href.split("#")[0]) return;
         const active = document.activeElement;
         if (active && (active.isContentEditable || /^(INPUT|TEXTAREA|SELECT)$/.test(active.tagName))) return;
+        // Work in progress, such as a video export, would be lost.
+        if (document.querySelector("[aria-busy=true]")) return;
         const key = "pwa-swap:" + data.url;
         try {
             if (Date.now() - Number(sessionStorage.getItem(key) || 0) < 10_000) return;
