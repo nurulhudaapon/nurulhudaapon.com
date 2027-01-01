@@ -1,0 +1,56 @@
+const FormPage = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const finance = @import("../../../../finance.zig");
+const view = @import("../view.zig");
+const Header = @import("../Header.zx");
+const BackLink = @import("../BackLink.zx");
+pub const AccountForm = @import("AccountForm.zx");
+
+account: finance.accounts.Account,
+
+pub fn render(self: FormPage, allocator: zx.Allocator) zx.Component {
+    const creating = self.account.id == 0;
+    return (
+        <div @allocator={allocator}>
+            <Header
+                title={if (creating) "Add account" else "Edit account"}
+                current={.accounts}
+                lead={(<BackLink href={if (creating) "/admin/finance/accounts" else view.accountHref(allocator, self.account.id)} />)}
+            >
+                Group accounts to see them summed together on the portfolio. Loans and credit cards count against net worth.
+            </Header>
+
+            <AccountForm
+                @client
+                account={self.account}
+                account_types={finance.accounts.types(allocator) catch &.{}}
+                asset_classes={finance.classes.list(allocator) catch &.{}}
+                currencies={finance.fx.currencies(allocator) catch &.{}}
+                groups={groupNames(allocator)}
+            />
+        </div>
+    );
+}
+
+fn groupNames(arena: zx.Allocator) []const []const u8 {
+    var names: std.ArrayList([]const u8) = .empty;
+    for (finance.accounts.groups(arena) catch &.{}) |g| names.append(arena, g.name) catch {};
+    return names.items;
+}
+
+pub const blank: finance.accounts.Account = .{
+    .id = 0,
+    .broker = "manual",
+    .external_id = "",
+    .name = "",
+    .currency = "BDT",
+    .cash = 0,
+    .net_liquidation = 0,
+    .synced_at = null,
+    .institution = "",
+    .account_type = "deposit",
+    .asset_class = "Fixed Income",
+    .notes = null,
+};

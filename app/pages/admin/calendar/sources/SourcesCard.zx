@@ -1,0 +1,230 @@
+pub const SourcesCard = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const cards = @import("cards.zig");
+const format = @import("../../format.zig");
+const calendars = @import("../../../../schedule/calendars.zig");
+const css = zx.style.css(@import("../style.zig"));
+const admin_css = zx.style.css(@import("../../style.zig"));
+
+rows: []const Row,
+icloud_ready: bool,
+
+pub fn render(self: SourcesCard, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const card = hooks.state(State, .{ .rows = self.rows });
+    const sync_action = hooks.action(syncCalendars, .{card}, .{});
+    const add_action = hooks.action(addCalendar, .{card}, .{});
+    const save_action = hooks.action(saveCalendar, .{card}, .{});
+    const alloc = allocator;
+    const state = card.get();
+    const rows = state.rows;
+    const saving = save_action.pending;
+
+    return (
+        <div @allocator={alloc}>
+            <kit.FlashAlert flash={state.flash} />
+
+            <section class=`kit-card {admin_css.settings} {admin_css.card_gap}`>
+                <div class={admin_css.settings_row}>
+                    <div>
+                        <p class="kit-label">iCloud</p>
+                        <p class="kit-hint">Every calendar in the iCloud account from <a href="/admin/settings">Settings</a>. Sync again after adding or renaming a calendar on your devices.</p>
+                    </div>
+                    {if (self.icloud_ready) (
+                        <form action={sync_action} class={admin_css.inline_fields}>
+                            <button class={if (sync_action.pending) "kit-btn kit-btn-primary " ++ admin_css.btn_busy else "kit-btn kit-btn-primary"} type="submit" disabled={sync_action.pending}>
+                                <kit.Icon name={.refresh_cw} /> {if (sync_action.pending) "Syncing…" else "Sync iCloud calendars"}
+                            </button>
+                        </form>
+                    ) else (
+                        <div class={admin_css.inline_fields}>
+                            <kit.Button href="/admin/settings">Connect iCloud in Settings</kit.Button>
+                        </div>
+                    )}
+                </div>
+                <form key={state.add_key} action={add_action} class={admin_css.settings_row}>
+                    <div>
+                        <p class="kit-label">Add an iCal link</p>
+                        <p class="kit-hint">Any .ics or webcal:// link, such as an iCloud public calendar, Google's "Secret address in iCal format" or Outlook's published ICS link. Add as many as you like.</p>
+                    </div>
+                    <div class={admin_css.stack_fields}>
+                        <kit.Field label="Link">
+                            <input class="kit-input" id="feed_url" name="url" required autocomplete="off" placeholder="webcal://… or https://….ics" />
+                        </kit.Field>
+                        <div class={admin_css.inline_fields} style="align-items:flex-end">
+                            <div class="kit-field" style="flex:1;min-width:10rem">
+                                <label class="kit-label" for="feed_name">Name</label>
+                                <input class="kit-input" id="feed_name" name="name" maxlength="100" placeholder="From the calendar if blank" />
+                            </div>
+                            <kit.Field label="Color">
+                                <input class=`kit-input {css.color}` id="feed_color" type="color" name="color" value={calendars.palette[rows.len % calendars.palette.len]} />
+                            </kit.Field>
+                            <kit.Button variant={.primary} type={.submit} disabled={add_action.pending}>
+                                {if (add_action.pending) "Checking link…" else "Add calendar"}
+                            </kit.Button>
+                        </div>
+                    </div>
+                </form>
+            </section>
+
+            <section class=`kit-card {admin_css.card_gap}`>
+                <div class="kit-card-head">
+                    <span>Your calendars</span>
+                    <span class="kit-hint">{rows.len}</span>
+                </div>
+                {if (rows.len == 0) (
+                    <kit.Empty text="No calendars yet. Sync iCloud or add an iCal link above." />
+                ) else (
+                    <div class={admin_css.list}>
+                        {for (rows) |r| (
+                            <form key={r.id} action={save_action} class={css.source} onchange={autosave}>
+                                <input type="hidden" name="id" value={r.id} />
+                                <input class=`kit-input {css.color}` type="color" name="color" value={r.color} aria-label="Color" disabled={saving} />
+                                <div class={css.source_name}>
+                                    <input class="kit-input" name="name" value={r.name} maxlength="100" required aria-label="Name" disabled={saving} />
+                                    <span class="kit-hint">{if (state.saved_id == r.id) "Saved" else r.meta}</span>
+                                </div>
+                                <label class={admin_css.check}>
+                                    <input type="checkbox" name="visible" value="on" checked={r.visible} disabled={saving} />
+                                    <span>Show</span>
+                                </label>
+                                <label class={admin_css.check}>
+                                    <input type="checkbox" name="blocks_booking" value="on" checked={r.blocks_booking} disabled={saving} />
+                                    <span>Blocks /schedule</span>
+                                </label>
+                                <label class={admin_css.check}>
+                                    <input type="checkbox" name="in_feed" value="on" checked={r.in_feed} disabled={saving} />
+                                    <span>In feed</span>
+                                </label>
+                                {if (r.removable) (
+                                    <button
+                                        class="kit-btn kit-btn-ghost kit-btn-icon kit-btn-danger"
+                                        type="button"
+                                        title="Remove calendar"
+                                        aria-label="Remove calendar"
+                                        disabled={saving}
+                                        onclick={hooks.bind(removeCalendar, .{ card, r.id })}
+                                    ><kit.Icon name={.trash} /></button>
+                                ) else (
+                                    <span></span>
+                                )}
+                            </form>
+                        )}
+                    </div>
+                )}
+            </section>
+        </div>
+    );
+}
+
+pub const Row = struct {
+    id: i64,
+    name: []const u8,
+    color: []const u8,
+    meta: []const u8,
+    visible: bool,
+    blocks_booking: bool,
+    in_feed: bool,
+    removable: bool,
+};
+
+// Bumping `add_key` clears the add form.
+const State = struct {
+    rows: []const Row = &.{},
+    flash: ?kit.Flash = null,
+    add_key: u32 = 0,
+    saved_id: i64 = 0,
+};
+
+fn refreshed(arena: zx.Allocator, now: i64, prev: State, flash: ?kit.Flash) State {
+    var next = prev;
+    next.flash = flash;
+    next.saved_id = 0;
+    const list = calendars.list(arena) catch |err| {
+        std.log.err("admin: listing calendars failed: {any}", .{err});
+        return next;
+    };
+    next.rows = toRows(arena, now, list) catch prev.rows;
+    return next;
+}
+
+pub fn syncCalendars(a: *zx.server.Action, card: *zx.State(State)) void {
+    const arena = a.arena;
+    const io = a.io;
+    calendars.syncIcloud(arena, io) catch |err| return cards.fail(card, err);
+    _ = calendars.requestSync(arena, io, a.response, true);
+    card.set(refreshed(arena, cards.timestamp(io), card.get(), .{ .kind = .ok, .text = "iCloud calendars synced. Their events load in the background." }));
+}
+
+const AddInput = struct { url: []const u8, name: []const u8, color: []const u8 };
+
+pub fn addCalendar(a: *zx.server.Action, card: *zx.State(State)) void {
+    const arena = a.arena;
+    const io = a.io;
+    const input = a.form(AddInput);
+    calendars.addFeed(arena, io, input.url, input.name, input.color) catch |err| return cards.fail(card, err);
+    _ = calendars.requestSync(arena, io, a.response, true);
+    var next = refreshed(arena, cards.timestamp(io), card.get(), .{ .kind = .ok, .text = "Calendar added. Its events load in the background." });
+    next.add_key +%= 1;
+    card.set(next);
+}
+
+const SaveInput = struct {
+    id: i64,
+    name: []const u8,
+    color: []const u8,
+    visible: bool,
+    blocks_booking: bool,
+    in_feed: bool,
+};
+
+pub fn saveCalendar(a: *zx.server.Action, card: *zx.State(State)) void {
+    const input = a.form(SaveInput);
+    calendars.update(input.id, .{
+        .name = input.name,
+        .color = input.color,
+        .visible = input.visible,
+        .blocks_booking = input.blocks_booking,
+        .in_feed = input.in_feed,
+    }) catch |err| return cards.fail(card, err);
+    var next = refreshed(a.arena, cards.timestamp(a.io), card.get(), null);
+    next.saved_id = input.id;
+    card.set(next);
+}
+
+// `requestSubmit` rather than `submit` so the change goes through the form's action.
+fn autosave(e: zx.client.Event) void {
+    const form = e.currentTarget() orelse return;
+    defer form.deinit();
+    form.call(void, "requestSubmit", .{}) catch {};
+}
+
+pub fn removeCalendar(e: *zx.server.Event, card: *zx.State(State), id: i64) void {
+    calendars.removeFeed(id) catch |err| return cards.fail(card, err);
+    card.set(refreshed(e.arena, cards.timestamp(e.io), card.get(), .{ .kind = .ok, .text = "Calendar removed." }));
+}
+
+pub fn toRows(arena: zx.Allocator, now: i64, sources: []const calendars.Source) ![]const Row {
+    const rows = try arena.alloc(Row, sources.len);
+    for (rows, sources) |*row, s| row.* = .{
+        .id = s.id,
+        .name = s.name,
+        .color = s.color,
+        .meta = try arena.print("{s} · {s}{s}{s}", .{
+            switch (s.kind) {
+                .icloud => "iCloud",
+                .ics => "iCal link",
+            },
+            s.host(),
+            if (s.synced_at != null) " · synced " else "",
+            if (s.synced_at) |at| format.ago(arena, now, at) else "",
+        }),
+        .visible = s.visible,
+        .blocks_booking = s.blocks_booking,
+        .in_feed = s.in_feed,
+        .removable = s.kind == .ics,
+    };
+    return rows;
+}

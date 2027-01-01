@@ -7,7 +7,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.arena.print("/admin/finance/zakat?{s}", .{flag}));
+        return response.redirect(ctx, try ctx.arena.print("/admin/finance/zakat?{s}", .{flag}));
     }
 
     const data = try finance.portfolio.snapshot(ctx.arena);
@@ -30,20 +30,20 @@ pub fn Page(ctx: zx.Page) !zx.Component {
             <Header title="Zakat" current={.zakat}>Record zakat paid by year. Estimate is 2.5% of net worth.</Header>
             <kit.FlashAlert flash={flash} />
 
-            <div class="adm-kpis">
-                <div class="adm-kpi">
+            <div class={css.kpis}>
+                <div class={css.kpi}>
                     <p class="kit-label">Net worth</p>
-                    <p class="adm-kpi-val">{finance.format.money(ctx.arena, data.net_worth, "USD")}</p>
+                    <p class={css.kpi_val}>{finance.format.money(ctx.arena, data.net_worth, "USD")}</p>
                     <p class="kit-hint">{finance.format.money(ctx.arena, data.net_worth_bdt, "BDT")}</p>
                 </div>
-                <div class="adm-kpi">
+                <div class={css.kpi}>
                     <p class="kit-label">Est. zakat (2.5%)</p>
-                    <p class="adm-kpi-val">{finance.format.money(ctx.arena, due, "USD")}</p>
+                    <p class={css.kpi_val}>{finance.format.money(ctx.arena, due, "USD")}</p>
                     <p class="kit-hint">{finance.format.money(ctx.arena, due * data.usd_bdt_rate, "BDT")}</p>
                 </div>
-                <div class="adm-kpi">
+                <div class={css.kpi}>
                     <p class="kit-label">Gold held</p>
-                    <p class="adm-kpi-val">{finance.format.money(ctx.arena, gold_g, "XAU")}</p>
+                    <p class={css.kpi_val}>{finance.format.money(ctx.arena, gold_g, "XAU")}</p>
                     <p class="kit-hint">
                         Gold nisab {finance.format.money(ctx.arena, finance.zakat.gold_nisab_grams, "XAU")}
                         · {if (gold_g >= finance.zakat.gold_nisab_grams) "at/above gold nisab" else "below gold nisab (wealth may still qualify)"}
@@ -51,13 +51,13 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 </div>
             </div>
 
-            <section class="kit-card adm-settings adm-card-gap">
+            <section class=`kit-card {admin_css.settings} {admin_css.card_gap}`>
                 <div class="kit-card-head">
                     <span>{if (editing != null) "Edit entry" else "Add year"}</span>
                 </div>
-                <form method="post" action="/admin/finance/zakat" class="adm-settings-row">
+                <form method="post" action="/admin/finance/zakat" class={admin_css.settings_row}>
                     <input type="hidden" name="id" value={if (editing) |e| e.id else 0} />
-                    <div class="adm-invest-grid" style="width:100%">
+                    <div class={css.invest_grid} style="width:100%">
                         <kit.Field label="Year">
                             <input class="kit-input" type="number" name="year" min="1900" max="2100" required value={if (editing) |e| e.year else this_year} />
                         </kit.Field>
@@ -79,7 +79,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                             <input class="kit-input" name="notes" value={if (editing) |e| e.notes orelse "" else ""} placeholder="Optional - Hijri year, method, etc." />
                         </div>
                     </div>
-                    <div class="adm-inline-fields" style="align-items:flex-end;margin-top:0.75rem">
+                    <div class={admin_css.inline_fields} style="align-items:flex-end;margin-top:0.75rem">
                         <kit.Button variant={.primary} type={.submit} name="action" value="save">{if (editing != null) "Update" else "Save"}</kit.Button>
                         {if (editing != null) (
                             <kit.Button variant={.ghost} href="/admin/finance/zakat">Cancel</kit.Button>
@@ -102,22 +102,22 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                                 <tr>
                                     <th>Year</th>
                                     <th>Amount</th>
-                                    <th class="adm-hide-sm">Paid on</th>
-                                    <th class="adm-hide-sm">Notes</th>
+                                    <th class={admin_css.hide_sm}>Paid on</th>
+                                    <th class={admin_css.hide_sm}>Notes</th>
                                     <th></th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {for (entries) |e| (
                                     <tr>
-                                        <td><span class="adm-table-title">{e.year}</span></td>
+                                        <td><span class={admin_css.table_title}>{e.year}</span></td>
                                         <td>{finance.format.money(ctx.arena, e.amount, e.currency)}</td>
-                                        <td class="adm-hide-sm">{e.paid_on orelse "-"}</td>
-                                        <td class="adm-hide-sm">{e.notes orelse "-"}</td>
+                                        <td class={admin_css.hide_sm}>{e.paid_on orelse "-"}</td>
+                                        <td class={admin_css.hide_sm}>{e.notes orelse "-"}</td>
                                         <td>
-                                            <div class="adm-inline-fields" style="justify-content:flex-end">
+                                            <div class={admin_css.inline_fields} style="justify-content:flex-end">
                                                 <kit.Button variant={.ghost} href={try ctx.arena.print("/admin/finance/zakat?edit={d}", .{e.id})}>Edit</kit.Button>
-                                                <form method="post" action="/admin/finance/zakat" class="adm-inline">
+                                                <form method="post" action="/admin/finance/zakat" class={admin_css.inline_form}>
                                                     <input type="hidden" name="id" value={e.id} />
                                                     <kit.Button variant={.ghost} danger={true} type={.submit} name="action" value="delete">Delete</kit.Button>
                                                 </form>
@@ -138,15 +138,15 @@ fn handle(ctx: zx.Page) ![]const u8 {
     const fd = ctx.request.form();
     const action = fd.get("action") orelse return error.InvalidName;
     if (std.mem.eql(u8, action, "delete")) {
-        try finance.zakat.delete(try shared.formInt(fd, "id"));
+        try finance.zakat.delete(try view.formInt(fd, "id"));
         return "ok=deleted";
     }
     if (std.mem.eql(u8, action, "save")) {
-        const year = try shared.formInt(fd, "year");
+        const year = try view.formInt(fd, "year");
         const amount = std.fmt.parseFloat(f64, fd.get("amount") orelse "") catch return error.InvalidAmount;
         try finance.zakat.save(
             ctx.arena,
-            try shared.formInt(fd, "id"),
+            try view.formInt(fd, "id"),
             year,
             amount,
             fd.get("currency") orelse "USD",
@@ -176,7 +176,9 @@ pub const options: zx.Page.Options = .{
 const std = @import("std");
 const zx = @import("zx");
 const kit = @import("kit");
-const ui = @import("../../ui.zx");
+const response = @import("../../response.zx");
 const finance = @import("../../../../finance.zig");
-const shared = @import("../view.zig");
-const Header = @import("../header.zx").Header;
+const view = @import("../view.zig");
+const Header = @import("../Header.zx");
+const css = zx.style.css(@import("../style.zig"));
+const admin_css = zx.style.css(@import("../../style.zig"));

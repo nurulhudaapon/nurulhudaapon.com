@@ -1,0 +1,15 @@
+const BackLink = @This();
+
+const zx = @import("zx");
+const kit = @import("kit");
+
+href: []const u8,
+label: []const u8 = "Back",
+
+pub fn render(self: BackLink, allocator: zx.Allocator) zx.Component {
+    return (
+        <a @allocator={allocator} class="kit-btn kit-btn-ghost kit-btn-icon" href={self.href} title={self.label} aria-label={self.label}>
+            <kit.Icon name={.arrow_left} />
+        </a>
+    );
+}

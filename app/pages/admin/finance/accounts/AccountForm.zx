@@ -1,0 +1,238 @@
+pub const AccountForm = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const finance = @import("../../../../finance.zig");
+const view = @import("../view.zig");
+const css = zx.style.css(@import("../style.zig"));
+const admin_css = zx.style.css(@import("../../style.zig"));
+
+account: finance.accounts.Account,
+account_types: []const finance.accounts.Type,
+asset_classes: []const finance.classes.Class,
+currencies: []const []const u8,
+groups: []const []const u8,
+
+pub fn render(self: AccountForm, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const account = self.account;
+    const form = hooks.state(State, .{
+        .id = account.id,
+        .group = account.group_name,
+        .groups = self.groups,
+    });
+    const save_action = hooks.action(save, .{form}, .{});
+    const pending = save_action.pending;
+    const alloc = allocator;
+    const state = form.get();
+    const creating = state.id == 0;
+    const synced = !creating and !std.mem.eql(u8, account.broker, "manual");
+    const status_class = switch (state.tone) {
+        .none => css.flash_slot,
+        .ok => "kit-alert is-ok",
+        .err => "kit-alert is-err",
+    };
+
+    return (
+        <section @allocator={alloc} class=`kit-card {admin_css.settings} {admin_css.card_gap}`>
+            <div class="kit-card-head">
+                <span>{if (creating) "New account" else account.name}</span>
+                <span class="kit-hint">{if (synced) "Synced from IBKR: balance and currency update on sync" else "Manual balance (bank, physical, crowdfund, …)"}</span>
+            </div>
+            <form key={state.form_key} action={save_action} class={admin_css.settings}>
+                <div class={admin_css.settings_row}>
+                    <div>
+                        <p class="kit-label">Identity</p>
+                    </div>
+                    <div class={css.invest_grid}>
+                        <kit.Field label="Name">
+                            <input class="kit-input" name="name" required disabled={synced} value={account.name} placeholder="e.g. Emergency FD" />
+                        </kit.Field>
+                        <kit.Field label="Institution">
+                            <input class="kit-input" name="institution" disabled={synced} value={account.institution} placeholder="e.g. Islami Bank" />
+                        </kit.Field>
+                        <kit.Field label="Account type">
+                            <select class="kit-select" name="account_type" disabled={synced}>
+                                {for (self.account_types) |t| (
+                                    <option value={t.id} selected={std.mem.eql(u8, account.account_type, t.id)}>{t.label}</option>
+                                )}
+                            </select>
+                        </kit.Field>
+                        <kit.Field label="Opened on">
+                            <input class="kit-input" type="date" name="opened_on" value={account.opened_on orelse ""} />
+                        </kit.Field>
+                        <kit.Field label="Asset class">
+                            <select class="kit-select" name="asset_class">
+                                {for (self.asset_classes) |c| (
+                                    <option value={c.name} selected={std.mem.eql(u8, account.asset_class, c.name)}>{c.name}</option>
+                                )}
+                            </select>
+                        </kit.Field>
+                    </div>
+                </div>
+                <div class={admin_css.settings_row}>
+                    <div>
+                        <p class="kit-label">Group</p>
+                        <p class="kit-hint">Grouped accounts show as one summed line on the portfolio, expandable to each account. <a href="/admin/finance/accounts#groups">Manage groups</a></p>
+                    </div>
+                    <div class={css.invest_grid}>
+                        <kit.Field label="Group">
+                            <select class="kit-select" name="group" onchange={hooks.bind(onGroupChange, .{form})}>
+                                <option value="" selected={!state.new_group and state.group.len == 0}>No group</option>
+                                {for (state.groups) |g| (
+                                    <option value={g} selected={!state.new_group and std.mem.eql(u8, state.group, g)}>{g}</option>
+                                )}
+                                <option value={new_group_value} selected={state.new_group}>New group…</option>
+                            </select>
+                        </kit.Field>
+                        {if (state.new_group) (
+                            <kit.Field label="New group name">
+                                <input class="kit-input" name="new_group" required autofocus placeholder="e.g. Family savings" />
+                            </kit.Field>
+                        )}
+                    </div>
+                </div>
+                <div class={admin_css.settings_row}>
+                    <div>
+                        <p class="kit-label">Balance</p>
+                        <p class="kit-hint">Market value in the account currency. For gold use currency XAU and enter grams; set the gold price under Rates.</p>
+                    </div>
+                    <div class={css.invest_grid}>
+                        <kit.Field label="Balance / grams">
+                            <input class="kit-input" type="number" name="balance" min="0" step="any" required disabled={synced} value={account.net_liquidation} />
+                        </kit.Field>
+                        <kit.Field label="Currency">
+                            <select class="kit-select" name="currency" disabled={synced}>
+                                {for (self.currencies) |c| (
+                                    <option value={c} selected={std.ascii.eqlIgnoreCase(account.currency, c)}>{if (std.ascii.eqlIgnoreCase(c, "XAU")) "XAU (gold g)" else c}</option>
+                                )}
+                            </select>
+                        </kit.Field>
+                        <div class="kit-field" style="grid-column:1 / -1">
+                            <label class="kit-label">Notes</label>
+                            <input class="kit-input" name="notes" value={account.notes orelse ""} />
+                        </div>
+                        <div class="kit-field" style="grid-column:1 / -1">
+                            <label class={admin_css.check}>
+                                <input type="checkbox" name="stale" value="on" checked={account.stale != 0} />
+                                <span>Stale: keep listed, exclude from net worth and allocation</span>
+                            </label>
+                        </div>
+                    </div>
+                </div>
+                <div class={admin_css.settings_foot}>
+                    <p class={status_class} role="status" aria-live="polite">{state.msg}</p>
+                    <kit.Button variant={.ghost} href={if (creating) "/admin/finance/accounts" else view.accountHref(alloc, state.id)}>{if (creating) "Cancel" else "Back"}</kit.Button>
+                    <kit.Button variant={.primary} type={.submit} disabled={pending}>
+                        {if (pending) "Saving…" else if (creating) "Add account" else "Save changes"}
+                    </kit.Button>
+                </div>
+            </form>
+        </section>
+    );
+}
+
+const Tone = enum { none, ok, err };
+
+const new_group_value = "__new";
+
+// `groups` grows when a save creates one. Bumping `form_key` clears the form
+// after an add; edits keep what was typed.
+const State = struct {
+    id: i64 = 0,
+    tone: Tone = .none,
+    msg: []const u8 = "",
+    group: []const u8 = "",
+    groups: []const []const u8 = &.{},
+    new_group: bool = false,
+    form_key: u32 = 0,
+};
+
+const AccountInput = struct {
+    name: []const u8,
+    institution: []const u8,
+    account_type: []const u8,
+    asset_class: []const u8,
+    currency: []const u8,
+    balance: f64,
+    notes: []const u8,
+    stale: bool,
+    group: []const u8,
+    new_group: []const u8,
+    opened_on: []const u8,
+};
+
+fn onGroupChange(e: zx.client.Event, form: *zx.State(State)) void {
+    var next = form.get();
+    next.new_group = std.mem.eql(u8, e.value() orelse "", new_group_value);
+    form.set(next);
+}
+
+pub fn save(a: *zx.server.Action, form: *zx.State(State)) void {
+    const input = a.form(AccountInput);
+    const arena = a.arena;
+    const prev = form.get();
+
+    var next = prev;
+    next.tone = .err;
+
+    const creates_group = std.mem.eql(u8, input.group, new_group_value);
+    const group = if (creates_group) std.mem.trim(u8, input.new_group, " \t\r\n") else input.group;
+    if (creates_group and group.len == 0) {
+        next.msg = "Name the new group, or pick an existing one.";
+        return form.set(next);
+    }
+
+    const id = finance.accounts.save(arena, a.io, .{
+        .id = prev.id,
+        .name = input.name,
+        .institution = input.institution,
+        .account_type = input.account_type,
+        .asset_class = input.asset_class,
+        .currency = input.currency,
+        .balance = input.balance,
+        .notes = input.notes,
+        .stale = input.stale,
+        .group_name = group,
+        .opened_on = input.opened_on,
+    }) catch |err| {
+        next.msg = switch (err) {
+            error.InvalidName => "Name, account type, asset class, and a supported currency are required.",
+            error.AccountMissing => "This account no longer exists.",
+            else => blk: {
+                std.log.err("admin: save account failed: {any}", .{err});
+                break :blk "Something went wrong. Check the server logs.";
+            },
+        };
+        return form.set(next);
+    };
+    finance.changed();
+
+    next.tone = .ok;
+    next.new_group = false;
+    next.groups = withGroup(arena, prev.groups, group);
+    if (prev.id == 0) {
+        next.msg = "Account added.";
+        next.group = "";
+        next.form_key +%= 1;
+    } else {
+        next.id = id;
+        next.msg = "Changes saved.";
+        next.group = group;
+    }
+    form.set(next);
+}
+
+fn withGroup(arena: zx.Allocator, groups: []const []const u8, group: []const u8) []const []const u8 {
+    if (group.len == 0) return groups;
+    for (groups) |g| if (std.mem.eql(u8, g, group)) return groups;
+    const out = arena.alloc([]const u8, groups.len + 1) catch return groups;
+    @memcpy(out[0..groups.len], groups);
+    out[groups.len] = group;
+    std.mem.sort([]const u8, out, {}, struct {
+        fn lessThan(_: void, a: []const u8, b: []const u8) bool {
+            return std.ascii.lessThanIgnoreCase(a, b);
+        }
+    }.lessThan);
+    return out;
+}

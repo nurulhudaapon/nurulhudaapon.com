@@ -1,0 +1,91 @@
+const BlogCard = @This();
+
+const zx = @import("zx");
+const Card = @import("Card.zx");
+
+card: Card,
+
+pub fn render(self: BlogCard, allocator: zx.Allocator) zx.Component {
+    const card = self.card;
+    const line_gap: i32 = @intCast(card.title_size + 10);
+    const title_y: i32 = if (card.title_lines.len > 2) 240 else 260;
+
+    return (
+        <svg
+            @allocator={allocator}
+            xmlns="http://www.w3.org/2000/svg"
+            xmlns:xlink="http://www.w3.org/1999/xlink"
+            width="1200"
+            height="630"
+            fill="none"
+        >
+            <g clip-path="url(#clip0_blog_og)">
+                <path fill="#000" d="M0 0h1200v630H0z" />
+
+                <circle cx="307" cy="315" r="144" fill="#141414" stroke="#2a2a2a" stroke-width="2" />
+                <image
+                    href={card.avatar_href}
+                    xlink:href={card.avatar_href}
+                    x="165"
+                    y="173"
+                    width="284"
+                    height="284"
+                    preserveAspectRatio="xMidYMid slice"
+                    clip-path="url(#avatar_clip_blog)"
+                />
+
+                <g font-family="'Geist', Arial, sans-serif" letter-spacing="0em">
+                    <text
+                        xml:space="preserve"
+                        fill="#737373"
+                        font-size="20"
+                        font-weight="bold"
+                        style="white-space:pre"
+                    >
+                        <tspan x="500" y="175">BLOG</tspan>
+                    </text>
+
+                    {for (card.title_lines, 0..) |line, i| (
+                        <text
+                            xml:space="preserve"
+                            fill="#ffffff"
+                            font-size={card.title_size}
+                            font-weight="bold"
+                            style="white-space:pre"
+                        >
+                            <tspan x="500" y={title_y + @as(i32, @intCast(i)) * line_gap}>{line}</tspan>
+                        </text>
+                    )}
+
+                    <text
+                        xml:space="preserve"
+                        fill="#a3a3a3"
+                        font-size="22"
+                        font-weight="normal"
+                        style="white-space:pre"
+                    >
+                        <tspan x="500" y="400">{card.meta}</tspan>
+                    </text>
+
+                    <text
+                        xml:space="preserve"
+                        fill="#ffffff"
+                        font-size="36"
+                        font-weight="bold"
+                        style="white-space:pre"
+                    >
+                        <tspan x="500" y="460">{card.domain}</tspan>
+                    </text>
+                </g>
+            </g>
+            <defs>
+                <clipPath id="clip0_blog_og">
+                    <path fill="#fff" d="M0 0h1200v630H0z" />
+                </clipPath>
+                <clipPath id="avatar_clip_blog">
+                    <circle cx="307" cy="315" r="142" />
+                </clipPath>
+            </defs>
+        </svg>
+    );
+}

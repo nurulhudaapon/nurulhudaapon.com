@@ -1,0 +1,19 @@
+const MeetingTime = @This();
+
+const zx = @import("zx");
+const viewer = @import("viewer.zig");
+const css = zx.style.css(@import("style.zig"));
+
+start: i64,
+end: i64,
+
+pub fn render(self: MeetingTime, allocator: zx.Allocator) zx.Component {
+    const alloc = allocator;
+    const start = self.start;
+    return (
+        <p @allocator={alloc} class={css.meeting_when}>
+            <span class={viewer.class(css.meeting_when_main)}>{viewer.when(alloc, start)}</span>
+            <span class={viewer.class(css.meeting_when_sub)}>Until {viewer.time(alloc, self.end)}, {viewer.zoneLabel(alloc, start)}</span>
+        </p>
+    );
+}

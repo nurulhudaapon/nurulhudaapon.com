@@ -1,0 +1,66 @@
+pub const PrefsCard = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const cards = @import("cards.zig");
+const slots = @import("../../../../schedule/slots.zig");
+const calendars = @import("../../../../schedule/calendars.zig");
+const admin_css = zx.style.css(@import("../../style.zig"));
+
+prefs: calendars.Prefs,
+
+pub fn render(self: PrefsCard, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const card = hooks.state(State, .{ .prefs = self.prefs });
+    const save_action = hooks.action(savePrefs, .{card}, .{});
+    const alloc = allocator;
+    const state = card.get();
+
+    return (
+        <section @allocator={alloc} class=`kit-card {admin_css.settings} {admin_css.card_gap}`>
+            <form action={save_action} class={admin_css.settings_row}>
+                <div>
+                    <p class="kit-label">Calendar view</p>
+                    <p class="kit-hint">Saved events show instantly; once older than this they're refetched in the background. Also how long /schedule and your subscription links reuse them.</p>
+                </div>
+                <div class={admin_css.stack_fields}>
+                    <div class={admin_css.inline_fields} style="align-items:flex-end">
+                        <kit.Field label="Refresh after (minutes)">
+                            <input class="kit-input" id="stale_minutes" name="stale_minutes" type="number" min="1" max="1440" required value={state.prefs.stale_minutes} />
+                        </kit.Field>
+                        <kit.Field label="Week starts on">
+                            <select class="kit-select" id="week_start" name="week_start">
+                                {for (std.enums.values(slots.Weekday)) |day| (
+                                    <option value={@tagName(day)} selected={day == state.prefs.week_start}>{slots.weekday_names[@backingInt(day)]}</option>
+                                )}
+                            </select>
+                        </kit.Field>
+                        <kit.Button variant={.primary} type={.submit} disabled={save_action.pending}>
+                            {if (save_action.pending) "Saving…" else "Save"}
+                        </kit.Button>
+                    </div>
+                    {if (state.flash) |f| (
+                        <span class={if (f.kind == .ok) "kit-hint" else "kit-hint " ++ admin_css.text_err} role="status">{f.text}</span>
+                    )}
+                </div>
+            </form>
+        </section>
+    );
+}
+
+const State = struct {
+    prefs: calendars.Prefs,
+    flash: ?kit.Flash = null,
+};
+
+const PrefsInput = struct { stale_minutes: i64, week_start: []const u8 };
+
+pub fn savePrefs(a: *zx.server.Action, card: *zx.State(State)) void {
+    const input = a.form(PrefsInput);
+    const prefs: calendars.Prefs = .{
+        .stale_minutes = input.stale_minutes,
+        .week_start = std.meta.stringToEnum(slots.Weekday, input.week_start) orelse card.get().prefs.week_start,
+    };
+    prefs.save(a.arena) catch |err| return cards.fail(card, err);
+    card.set(.{ .prefs = prefs, .flash = .{ .kind = .ok, .text = "Saved." } });
+}

@@ -10,7 +10,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.arena.print("{s}&{s}", .{ back, flag }));
+        return response.redirect(ctx, try ctx.arena.print("{s}&{s}", .{ back, flag }));
     }
 
     booking.syncUpcoming(ctx.arena, ctx.io);
@@ -25,7 +25,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
         .{ "not_found", "That booking no longer exists or was already cancelled." },
         .{ "failed", "Something went wrong. Check the server logs." },
     });
-    const tabs = try kit.tabs.fromEnum(ctx.arena, "/admin/bookings?filter=", filter, booking.counts(ctx.arena, now));
+    const tabs = try kit.Tabs.fromEnum(ctx.arena, "/admin/bookings?filter=", filter, booking.counts(ctx.arena, now));
 
     return (
         <div @allocator={ctx.arena}>
@@ -37,93 +37,13 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                     <kit.Empty text={emptyText(filter)} />
                 </div>
             ) else (
-                <div class="kit-card adm-list">
+                <div class=`kit-card {admin_css.list}`>
                     {for (records) |r| (
                         <BookingItem r={r} now={now} upcoming={filter == .upcoming} action={back} default_url={default_url} />
                     )}
                 </div>
             )}
         </div>
-    );
-}
-
-fn BookingItem(allocator: zx.Allocator, props: struct {
-    r: booking.Record,
-    now: i64,
-    upcoming: bool,
-    action: []const u8,
-    default_url: []const u8,
-}) zx.Component {
-    const r = props.r;
-    const local = slots.LocalDate.of(r.starts_at);
-    const mailto = allocator.print("mailto:{s}", .{r.email}) catch "";
-    const link = r.meet_url orelse props.default_url;
-    const placeholder = if (props.default_url.len > 0) props.default_url else "https://meet.google.com/…";
-    const page_url = allocator.print("/schedule/{s}", .{r.id}) catch "";
-
-    return (
-        <article @{allocator} class="adm-item">
-            <div class="adm-item-head">
-                <div class="adm-when">
-                    <span class="adm-when-month">{local.monthName()}</span>
-                    <span class="adm-when-day">{local.day}</span>
-                    <span class="adm-when-weekday">{local.weekdayName()}</span>
-                </div>
-                <div class="adm-item-body">
-                    <p class="adm-item-title">{r.name}</p>
-                    <div class="adm-meta">
-                        <span>{format.timeRange(allocator, r.starts_at, r.ends_at)}</span>
-                        <a href={mailto}>{r.email}</a>
-                        <span>{r.joins} {if (r.joins == 1) "join" else "joins"}</span>
-                        <span>Booked {format.ago(allocator, props.now, r.created_at)}</span>
-                        <a href={page_url} target="_blank" rel="noopener">Meeting page</a>
-                    </div>
-                    {if (r.notes) |notes| (
-                        <p class="adm-notes">{notes}</p>
-                    )}
-                    {if (link.len > 0 and r.cancelled_at == null) (
-                        <div class="adm-meta">
-                            <kit.Icon name={.video} />
-                            <a href={link} target="_blank" rel="noopener">{link}</a>
-                            {if (r.meet_url != null) (
-                                <kit.Badge variant={.primary}>Custom</kit.Badge>
-                            )}
-                        </div>
-                    )}
-                </div>
-                {if (r.cancelled_at) |at| (
-                    <kit.Badge variant={.err}>Cancelled {format.ago(allocator, props.now, at)}</kit.Badge>
-                ) else if (props.upcoming) (
-                    <kit.Badge variant={.ok}>{format.until(allocator, props.now, r.starts_at)}</kit.Badge>
-                )}
-            </div>
-            {if (props.upcoming) (
-                <div class="adm-actions">
-                    <details class="adm-disclosure">
-                        <summary class="kit-btn"><kit.Icon name={.video} /> Meeting link</summary>
-                        <form method="post" action={props.action} class="adm-disclosure-panel kit-field">
-                            <input type="hidden" name="id" value={r.id} />
-                            <label class="kit-label" for={r.id}>Custom link for this meeting</label>
-                            <div class="adm-url-row">
-                                <input class="kit-input" id={r.id} type="url" name="meet_url" value={r.meet_url orelse ""} placeholder={placeholder} />
-                                <kit.Button variant={.primary} type={.submit} name="action" value="link">Save</kit.Button>
-                            </div>
-                            <p class="kit-hint">The invite links to /meet, which redirects here. Leave empty to use your default link.</p>
-                        </form>
-                    </details>
-                    <details class="adm-disclosure">
-                        <summary class="kit-btn kit-btn-danger">Cancel booking</summary>
-                        <form method="post" action={props.action} class="adm-disclosure-panel kit-field">
-                            <input type="hidden" name="id" value={r.id} />
-                            <p>This removes the event from your calendar. iCloud emails {r.name} a cancellation and the slot opens up again.</p>
-                            <div>
-                                <kit.Button variant={.primary} danger={true} type={.submit} name="action" value="cancel">Cancel meeting with {r.name}</kit.Button>
-                            </div>
-                        </form>
-                    </details>
-                </div>
-            )}
-        </article>
     );
 }
 
@@ -157,9 +77,9 @@ pub const options: zx.Page.Options = .{
 const std = @import("std");
 const zx = @import("zx");
 const kit = @import("kit");
-const ui = @import("../ui.zx");
-const format = @import("../format.zig");
-const booking = @import("../../../schedule.zig").booking;
-const settings = @import("../../../schedule.zig").settings;
-const slots = @import("../../../schedule.zig").slots;
-const calendars = @import("../../../schedule.zig").calendars;
+const response = @import("../response.zx");
+const booking = @import("../../../schedule/booking.zig");
+const settings = @import("../../../schedule/settings.zig");
+const calendars = @import("../../../schedule/calendars.zig");
+const BookingItem = @import("BookingItem.zx");
+const admin_css = zx.style.css(@import("../style.zig"));

@@ -1,0 +1,142 @@
+const HoldingsPanel = @This();
+
+const zx = @import("zx");
+const finance = @import("../../../finance.zig");
+const view = @import("view.zig");
+const PnlCell = @import("PnlCell.zx");
+const css = zx.style.css(@import("style.zig"));
+const admin_css = zx.style.css(@import("../style.zig"));
+
+loading: bool,
+
+pub fn render(self: HoldingsPanel, allocator: zx.Allocator) zx.Component {
+    if (self.loading) return (<Skeleton @allocator={allocator} />);
+
+    const holdings = finance.holdings.list(allocator, top_count) catch &.{};
+    const cash = finance.holdings.cash(allocator) catch &.{};
+
+    return (
+        <div @allocator={allocator}>
+            {if (holdings.len == 0 and cash.len == 0) (
+                <span></span>
+            ) else (
+                <section class="kit-card">
+                    <div class="kit-card-head">
+                        <span>Top holdings</span>
+                        <span class="kit-hint">{summary(allocator, holdings, cash)} · <a href="/admin/finance/holdings">View all</a></span>
+                    </div>
+                    <div class="kit-table-wrap">
+                        <table class="kit-table">
+                            <Head />
+                            <tbody>
+                                {for (holdings) |h| (
+                                    <tr>
+                                        <td class={css.nowrap}>
+                                            <a class=`{admin_css.table_title} {css.link_plain}` href={view.accountHref(allocator, h.account_id)} title={holdingTitle(allocator, h)}>{h.symbol}</a>
+                                            <span class={admin_css.table_sub}>{view.holdingDetail(allocator, h)}</span>
+                                        </td>
+                                        <td class={admin_css.hide_sm}>{h.category}</td>
+                                        <PnlCell holding={h} />
+                                        <td class={admin_css.hide_sm}>{finance.format.pct(allocator, h.weight_pct)}</td>
+                                        <td>{finance.format.money(allocator, h.market_value_base, "USD")}</td>
+                                    </tr>
+                                )}
+                                {for (cash) |c| (
+                                    <tr>
+                                        <td class={css.nowrap}>
+                                            <a class=`{admin_css.table_title} {css.link_plain}` href={view.accountHref(allocator, c.account_id)} title={c.account_name}>{c.currency}</a>
+                                            <span class={admin_css.table_sub}>Cash</span>
+                                        </td>
+                                        <td class={admin_css.hide_sm}>Cash</td>
+                                        <td class={admin_css.hide_sm}>{unsettledLabel(allocator, c)}</td>
+                                        <td class={admin_css.hide_sm}>{finance.format.pct(allocator, c.weight_pct)}</td>
+                                        <td>{finance.format.money(allocator, c.amount_base, "USD")}</td>
+                                    </tr>
+                                )}
+                            </tbody>
+                        </table>
+                    </div>
+                </section>
+            )}
+        </div>
+    );
+}
+
+const top_count = 10;
+
+const skeleton_rows = [_]void{ {}, {}, {} };
+
+fn Skeleton(allocator: zx.Allocator) zx.Component {
+    return (
+        <div @allocator={allocator}>
+            <section class="kit-card">
+                <div class="kit-card-head">
+                    <span>Top holdings</span>
+                    <span class="kit-hint">From IBKR Flex</span>
+                </div>
+                <div class="kit-table-wrap">
+                    <table class="kit-table">
+                        <Head />
+                        <tbody>
+                            {for (skeleton_rows) |_| (
+                                <tr>
+                                    <td>
+                                        <span class={admin_css.table_title}>…</span>
+                                        <span class={admin_css.table_sub}>…</span>
+                                    </td>
+                                    <td class={admin_css.hide_sm}>…</td>
+                                    <td class={admin_css.hide_sm}>…</td>
+                                    <td class={admin_css.hide_sm}>…</td>
+                                    <td>…</td>
+                                </tr>
+                            )}
+                        </tbody>
+                    </table>
+                </div>
+            </section>
+        </div>
+    );
+}
+
+fn Head(allocator: zx.Allocator) zx.Component {
+    return (
+        <thead @allocator={allocator}>
+            <tr>
+                <th>Symbol</th>
+                <th class={admin_css.hide_sm}>Class</th>
+                <th class={admin_css.hide_sm}>Unrealized P/L</th>
+                <th class={admin_css.hide_sm}>Weight</th>
+                <th>Value</th>
+            </tr>
+        </thead>
+    );
+}
+
+fn summary(arena: zx.Allocator, holdings: []const finance.holdings.Holding, cash: []const finance.holdings.CashBalance) []const u8 {
+    var pnl: ?f64 = null;
+    for (holdings) |h| if (h.unrealized_pnl_base) |v| {
+        pnl = (pnl orelse 0) + v;
+    };
+    var unsettled: f64 = 0;
+    for (cash) |c| unsettled += c.unsettledBase();
+
+    const pnl_part: []const u8 = if (pnl) |v|
+        arena.print("P/L {s} · ", .{view.signedMoney(arena, v, "USD")}) catch ""
+    else
+        "";
+    const unsettled_part: []const u8 = if (@abs(unsettled) >= 0.005)
+        arena.print("{s} unsettled · ", .{finance.format.money(arena, unsettled, "USD")}) catch ""
+    else
+        "";
+    return arena.print("{s}{s}From IBKR Flex", .{ pnl_part, unsettled_part }) catch "From IBKR Flex";
+}
+
+fn holdingTitle(arena: zx.Allocator, h: finance.holdings.Holding) []const u8 {
+    return arena.print("{s} · {s}", .{ h.description, h.account_name }) catch h.description;
+}
+
+fn unsettledLabel(arena: zx.Allocator, c: finance.holdings.CashBalance) []const u8 {
+    const amount = c.unsettled();
+    if (amount == 0) return "Settled";
+    return arena.print("{s} unsettled", .{finance.format.money(arena, amount, c.currency)}) catch "";
+}

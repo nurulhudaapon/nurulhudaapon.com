@@ -1,11 +1,12 @@
 const std = @import("std");
 const zx = @import("zx");
 const format = @import("../format.zig");
-const slots = @import("../../../schedule.zig").slots;
-const ical = @import("../../../schedule.zig").ical;
-const week = @import("../../../schedule.zig").week;
-const settings = @import("../../../schedule.zig").settings;
-const calendars = @import("../../../schedule.zig").calendars;
+const slots = @import("../../../schedule/slots.zig");
+const ical = @import("../../../schedule/ical.zig");
+const week = @import("../../../schedule/week.zig");
+const settings = @import("../../../schedule/settings.zig");
+const calendars = @import("../../../schedule/calendars.zig");
+const css = zx.style.css(@import("style.zig"));
 
 const Interval = slots.Interval;
 pub const day_s = std.time.s_per_day;
@@ -177,7 +178,7 @@ fn build(arena: zx.Allocator, loaded: []const calendars.Loaded, rules: slots.Rul
             .weekday = local.weekdayName(),
             .date = try arena.print("{s} {d}", .{ local.monthName(), local.day }),
             .summary = summary,
-            .head_class = if (is_today) "adm-cal-head adm-cal-today" else "adm-cal-head",
+            .head_class = if (is_today) css.head ++ " " ++ css.today else css.head,
             .all_day = try allDayChips(arena, items.items, ds),
             .blocks = try dayBlocks(arena, items.items, ds, h0, span_min),
             .work_style = if (open) try bandStyle(arena, rules.day_start, rules.day_end, h0, span_min) else null,
@@ -260,9 +261,9 @@ fn dayBlocks(arena: zx.Allocator, items: []const Item, ds: i64, h0: i64, span_mi
             .time = time,
             .tooltip = try arena.print("{s}\n{s} · {s}{s}", .{ title, time, p.item.calendar, if (p.item.ev.busy) "" else " · free" }),
             .class = try std.mem.concat(arena, u8, &.{
-                "adm-cal-ev",
-                if (p.item.ev.busy) "" else " adm-cal-ev-free",
-                if (len_min < 45) " adm-cal-ev-short" else "",
+                css.ev,
+                if (p.item.ev.busy) "" else " " ++ css.ev_free,
+                if (len_min < 45) " " ++ css.ev_short else "",
             }),
             .style = try arena.print("--c:{s};top:{d:.3}%;height:{d:.3}%;left:{d:.2}%;width:{d:.2}%", .{
                 p.item.color,

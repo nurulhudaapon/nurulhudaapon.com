@@ -13,26 +13,33 @@ pub const Import = struct {
     problem: enum { none, not_timeline, no_visits } = .none,
 };
 
+const Error = error{TravelFailed};
+
+fn failed(err: anyerror) Error {
+    std.log.err("travel: {t}", .{err});
+    return error.TravelFailed;
+}
+
 var loaded: ?[]const City = null;
 
-fn all() ![]const City {
-    if (loaded == null) loaded = try cities.load(zx.allocator);
+fn all() Error![]const City {
+    if (loaded == null) loaded = cities.load(zx.allocator) catch |err| return failed(err);
     return loaded.?;
 }
 
-pub fn import(gpa: std.mem.Allocator, export_json: []const u8) !Import {
+pub fn import(gpa: std.mem.Allocator, export_json: []const u8) Error!Import {
     const stops = timeline.import(gpa, export_json, try all()) catch |err| return switch (err) {
         error.NotTimeline => .{ .json = "", .stops = 0, .problem = .not_timeline },
         error.NoVisits => .{ .json = "", .stops = 0, .problem = .no_visits },
-        else => err,
+        else => failed(err),
     };
-    return .{ .json = try std.json.Stringify.valueAlloc(gpa, stops, .{}), .stops = stops.len };
+    return .{ .json = std.json.Stringify.valueAlloc(gpa, stops, .{}) catch |err| return failed(err), .stops = stops.len };
 }
 
-pub fn search(gpa: std.mem.Allocator, query: []const u8) ![]const City {
-    return cities.search(gpa, try all(), query, 7);
+pub fn search(gpa: std.mem.Allocator, query: []const u8) Error![]const City {
+    return cities.search(gpa, try all(), query, 7) catch |err| failed(err);
 }
 
-pub fn near(_: std.mem.Allocator, lat: f64, lng: f64) !?City {
+pub fn near(_: std.mem.Allocator, lat: f64, lng: f64) Error!?City {
     return cities.nearest(try all(), .{ .lat = lat, .lng = lng });
 }

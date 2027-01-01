@@ -1,8 +1,7 @@
 // The film's sound, synthesized from what happens in it in one of a few styles.
 const std = @import("std");
-const film_mod = @import("film.zig");
+const Film = @import("Film.zig");
 const Stop = @import("Stop.zig");
-const Film = film_mod.Film;
 
 pub const rate = 48_000;
 const tau = 2 * std.math.pi;
@@ -338,7 +337,7 @@ test "every style is heard, gentle, never clips and ends silent" {
     const d = std.time.s_per_day;
     for (std.enums.values(Style)) |style| for (std.enums.values(Stop.Mode)) |mode| {
         if (style != .journey and mode != .flight) continue;
-        const film = (try film_mod.direct(a, &.{
+        const film = (try Film.direct(a, &.{
             .{ .place = "A", .lat = 7, .lng = 80, .arrived = 0, .left = d },
             .{ .place = "B", .lat = 7.5, .lng = 80.5, .arrived = d, .left = 2 * d, .mode = mode, .photos = &.{.{ .id = 1, .width = 3, .height = 2 }} },
         }, .{})).?;

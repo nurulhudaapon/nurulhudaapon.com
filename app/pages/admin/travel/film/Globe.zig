@@ -1,12 +1,11 @@
 // The globe, drawn with WebGL2 from web-mercator tiles at the detail each part of the view needs.
 const std = @import("std");
 const zx = @import("zx");
-const travel = @import("../../../../travel.zig");
+const geo = @import("../../../../travel/geo.zig");
 const View = @import("View.zig");
 
 const web = zx.client.web;
 const js = zx.client.js;
-const geo = travel.geo;
 const Vec3 = geo.Vec3;
 const GL = web.WebGl2RenderingContext;
 const Globe = @This();

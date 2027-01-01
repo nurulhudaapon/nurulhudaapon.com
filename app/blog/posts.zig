@@ -27,7 +27,7 @@ pub const Post = struct {
 };
 
 // The renderer is only compiled in when some caller asks for `.html`, which keeps
-// markdown and tree-sitter out of binaries that never render a post.
+// markdown out of binaries that never render a post.
 pub const Body = enum { none, markdown, html };
 
 pub fn list(arena: std.mem.Allocator, io: std.Io) Error![]Post {

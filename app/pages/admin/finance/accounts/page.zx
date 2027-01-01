@@ -5,10 +5,10 @@ pub fn Page(ctx: zx.Page) !zx.Component {
     const usd_bdt_rate = finance.fx.usdBdt(ctx.arena);
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
     // Includes zero balances that `accounts` hides, so an emptied account can be topped up.
-    const cash_rows = cash.rows(ctx.arena, try finance.accounts.listAll(ctx.arena), now);
+    const cash_rows = CashBalances.listRows(ctx.arena, try finance.accounts.listAll(ctx.arena), now);
     const flash = kit.Flash.fromQuery(ctx.request.query, &.{
-        .{ "synced_no_cash", toolbar.messages.synced_no_cash },
-        .{ "cash_saved", cash.saved_message },
+        .{ "synced_no_cash", Toolbar.messages.synced_no_cash },
+        .{ "cash_saved", CashBalances.saved_message },
     });
 
     return (
@@ -16,10 +16,10 @@ pub fn Page(ctx: zx.Page) !zx.Component {
             <RowMenuCloser @client />
             <Toolbar @client page={.accounts} flash={flash} />
 
-            <section class="kit-card adm-card-gap">
+            <section class=`kit-card {admin_css.card_gap}`>
                 <div class="kit-card-head">
                     <span>All accounts</span>
-                    <div class="adm-page-actions">
+                    <div class={admin_css.page_actions}>
                         <a class="kit-btn kit-btn-ghost" href="/admin/finance/accounts.csv" download="accounts.csv">Export CSV</a>
                         <kit.Button variant={.primary} href="/admin/finance/accounts/new">Add account</kit.Button>
                     </div>
@@ -32,7 +32,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                             <thead>
                                 <tr>
                                     <th>Account</th>
-                                    <th class="adm-hide-sm">Type</th>
+                                    <th class={admin_css.hide_sm}>Type</th>
                                     <th>Asset class</th>
                                     <th>Balance</th>
                                     <th>Weight</th>
@@ -59,7 +59,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
             )}
 
             {if (groups.len > 0) (
-                <section id="groups" class="kit-card adm-card-gap">
+                <section id="groups" class=`kit-card {admin_css.card_gap}`>
                     <div class="kit-card-head">
                         <span>Groups</span>
                         <span class="kit-hint">Renaming to an existing group merges them</span>
@@ -90,233 +90,6 @@ pub fn Page(ctx: zx.Page) !zx.Component {
     );
 }
 
-fn accountSub(arena: zx.Allocator, a: finance.accounts.Account) []const u8 {
-    return arena.print("{s}{s}{s}{s}{s}", .{
-        if (a.institution.len > 0) a.institution else "-",
-        if (std.mem.eql(u8, a.broker, "ibkr")) " · IBKR" else "",
-        if (a.group_name.len > 0) " · " else "",
-        a.group_name,
-        if (a.isStale()) " · stale" else "",
-    }) catch a.institution;
-}
-
-const ItemProps = struct {
-    account: finance.accounts.Account,
-    needs_update: bool,
-    asset_classes: []const finance.classes.Class,
-};
-
-// Row actions update this in place; totals and weights catch up on the next load.
-const ItemState = struct {
-    id: i64 = 0,
-    asset_class: []const u8 = "",
-    stale: bool = false,
-    deleted: bool = false,
-    err: []const u8 = "",
-};
-
-pub fn AccountItem(allocator: zx.Allocator, hooks: *zx.Hooks, props: ItemProps) zx.Component {
-    const p = props;
-    const a = p.account;
-    const stale = a.isStale();
-    const item = hooks.state(ItemState, .{ .id = a.id, .asset_class = a.asset_class, .stale = stale });
-    const set_class = hooks.action(setClass, .{item}, .{});
-    const set_stale = hooks.action(toggleStale, .{item}, .{});
-    const delete = hooks.action(deleteAccount, .{item}, .{});
-    const alloc = allocator;
-    const state = item.get();
-    const busy = set_class.pending or set_stale.pending or delete.pending;
-
-    if (state.deleted) return (<tr @allocator={alloc} hidden></tr>);
-
-    return (
-        <tr @allocator={alloc} class={if (state.stale) "adm-row-stale" else ""} aria-busy={if (busy) "true" else "false"}>
-            <td>
-                <a class="adm-table-title adm-link-plain" href={shared.accountHref(alloc, a.id)}>{a.name}</a>
-                {if (state.err.len > 0) (
-                    <span class="adm-table-sub adm-text-err" role="status">{state.err}</span>
-                ) else (
-                    <span class="adm-table-sub">
-                        {accountSub(alloc, a)}
-                        {if (p.needs_update) (
-                            <span class="adm-pill adm-pill-warn" title="Manual balance not updated in 30+ days">Needs update</span>
-                        )}
-                    </span>
-                )}
-            </td>
-            <td class="adm-hide-sm">{a.type_label}</td>
-            <td>
-                <form action={set_class} class="adm-inline-fields">
-                    <select class="kit-select" name="asset_class" disabled={set_class.pending}>
-                        {for (p.asset_classes) |c| (
-                            <option value={c.name} selected={std.mem.eql(u8, c.name, state.asset_class)}>{c.name}</option>
-                        )}
-                    </select>
-                    <kit.Button variant={.ghost} type={.submit} disabled={set_class.pending}>
-                        {if (set_class.pending) "Saving…" else "Set"}
-                    </kit.Button>
-                </form>
-            </td>
-            <td>
-                <span class="adm-table-title">{finance.format.money(alloc, a.net_liquidation, a.currency)}</span>
-                {if (!std.ascii.eqlIgnoreCase(a.currency, "USD")) (
-                    <span class="adm-table-sub">{finance.format.money(alloc, a.value_usd, "USD")}</span>
-                )}
-            </td>
-            <td>{if (state.stale or stale) "-" else if (a.isLiability()) "Debt" else finance.format.pct(alloc, a.weight_pct)}</td>
-            <td class="adm-table-actions">
-                <details class="adm-row-menu">
-                    <summary class="kit-btn kit-btn-ghost kit-btn-icon" aria-label="Account actions">
-                        <kit.Icon name={.ellipsis_vertical} />
-                    </summary>
-                    <div class="adm-row-menu-panel">
-                        <a class="adm-row-menu-item" href={shared.editHref(alloc, a.id)}>Edit</a>
-                        <form action={set_stale}>
-                            <button class="adm-row-menu-item" type="submit" disabled={set_stale.pending}>
-                                {if (set_stale.pending) "Saving…" else if (state.stale) "Restore to totals" else "Mark stale"}
-                            </button>
-                        </form>
-                        {if (std.mem.eql(u8, a.broker, "manual")) (
-                            <form action={delete}>
-                                <button class="adm-row-menu-item adm-row-menu-danger" type="submit" disabled={delete.pending}>
-                                    {if (delete.pending) "Deleting…" else "Delete"}
-                                </button>
-                            </form>
-                        ) else (
-                            <span class="adm-row-menu-meta">IBKR synced</span>
-                        )}
-                    </div>
-                </details>
-            </td>
-        </tr>
-    );
-}
-
-pub fn setClass(a: *zx.server.Action, item: *zx.State(ItemState)) void {
-    const class = a.form(struct { asset_class: []const u8 }).asset_class;
-    var next = item.get();
-    if (commit(&next, finance.accounts.setAssetClass(a.arena, next.id, class))) next.asset_class = class;
-    item.set(next);
-}
-
-pub fn toggleStale(_: *zx.server.Action, item: *zx.State(ItemState)) void {
-    var next = item.get();
-    if (commit(&next, finance.accounts.setStale(next.id, !next.stale))) next.stale = !next.stale;
-    item.set(next);
-}
-
-pub fn deleteAccount(_: *zx.server.Action, item: *zx.State(ItemState)) void {
-    var next = item.get();
-    if (commit(&next, finance.accounts.deleteManual(next.id))) next.deleted = true;
-    item.set(next);
-}
-
-const GroupState = struct {
-    name: []const u8 = "",
-    removed: bool = false,
-    err: []const u8 = "",
-};
-
-pub fn GroupItem(allocator: zx.Allocator, hooks: *zx.Hooks, props: finance.accounts.GroupSummary) zx.Component {
-    const group = hooks.state(GroupState, .{ .name = props.name });
-    const rename = hooks.action(renameGroup, .{group}, .{});
-    const remove = hooks.action(ungroup, .{group}, .{});
-    const alloc = allocator;
-    const state = group.get();
-
-    if (state.removed) return (<tr @allocator={alloc} hidden></tr>);
-
-    return (
-        <tr @allocator={alloc}>
-            <td>
-                <form action={rename} class="adm-inline-fields">
-                    <input class="kit-input" name="name" value={state.name} required aria-label="Group name" disabled={rename.pending} />
-                    <kit.Button variant={.ghost} type={.submit} disabled={rename.pending}>
-                        {if (rename.pending) "Saving…" else "Rename"}
-                    </kit.Button>
-                </form>
-                {if (state.err.len > 0) (
-                    <span class="adm-table-sub adm-text-err" role="status">{state.err}</span>
-                )}
-            </td>
-            <td>{shared.accountCount(alloc, props.account_count)}</td>
-            <td class="adm-table-actions">
-                <form action={remove}>
-                    <kit.Button variant={.ghost} type={.submit} disabled={remove.pending}>
-                        {if (remove.pending) "Ungrouping…" else "Ungroup"}
-                    </kit.Button>
-                </form>
-            </td>
-        </tr>
-    );
-}
-
-pub fn renameGroup(a: *zx.server.Action, group: *zx.State(GroupState)) void {
-    var next = group.get();
-    const name = std.mem.trim(u8, a.form(struct { name: []const u8 }).name, " \t\r\n");
-    if (name.len == 0) {
-        next.err = "Give the group a name, or use Ungroup.";
-    } else if (commit(&next, finance.accounts.renameGroup(next.name, name))) {
-        next.name = name;
-    }
-    group.set(next);
-}
-
-pub fn ungroup(_: *zx.server.Action, group: *zx.State(GroupState)) void {
-    var next = group.get();
-    if (commit(&next, finance.accounts.renameGroup(next.name, ""))) next.removed = true;
-    group.set(next);
-}
-
-fn commit(next: anytype, result: anyerror!void) bool {
-    result catch |err| {
-        next.err = if (err == error.InvalidName) "Pick a valid asset class." else blk: {
-            std.log.err("admin: finance account action failed: {any}", .{err});
-            break :blk "Something went wrong. Check the server logs.";
-        };
-        return false;
-    };
-    finance.changed();
-    next.err = "";
-    return true;
-}
-
-// Closes open row menus on any click outside them. Zig can't hand the DOM a
-// listener, so this installs a small one once per page load.
-pub fn RowMenuCloser(allocator: zx.Allocator) zx.Component {
-    if (comptime zx.platform.role == .client) row_menu.install();
-    return (<span @{allocator} hidden aria-hidden="true"></span>);
-}
-
-const row_menu = struct {
-    var installed = false;
-
-    fn install() void {
-        if (installed) return;
-        installed = true;
-        const document = web.document();
-        defer document.deinit();
-        document.addEventListener("click", .fromFn(close, .{}), null);
-    }
-
-    fn close(args: []const zx.client.js.Value) void {
-        const event: web.Event = .{ .h = args[0] };
-        const target = event.target();
-        defer if (target) |t| t.deinit();
-        const document = web.document();
-        defer document.deinit();
-        const open = document.querySelectorAll("details.adm-row-menu[open]");
-        defer open.deinit();
-        for (0..open.length()) |i| {
-            const menu = open.item(@intCast(i)) orelse continue;
-            defer menu.deinit();
-            if (!menu.contains(target)) menu.as(web.Element).removeAttribute("open");
-        }
-    }
-
-    const web = zx.client.web;
-};
-
 pub const options: zx.Page.Options = .{
     .methods = &.{ .GET, .POST },
     .rendering = .request,
@@ -325,10 +98,10 @@ pub const options: zx.Page.Options = .{
 const std = @import("std");
 const zx = @import("zx");
 const kit = @import("kit");
-const ui = @import("../../ui.zx");
 const finance = @import("../../../../finance.zig");
-const shared = @import("../view.zig");
-const toolbar = @import("../toolbar.zx");
-const cash = @import("cash.zx");
-pub const CashBalances = cash.CashBalances;
-pub const Toolbar = toolbar.Toolbar;
+pub const Toolbar = @import("../Toolbar.zx");
+pub const CashBalances = @import("CashBalances.zx");
+pub const AccountItem = @import("AccountItem.zx");
+pub const GroupItem = @import("GroupItem.zx");
+const RowMenuCloser = @import("RowMenuCloser.zx");
+const admin_css = zx.style.css(@import("../../style.zig"));

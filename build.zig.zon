@@ -5,12 +5,12 @@
     .minimum_zig_version = "0.17.0",
     .dependencies = .{
         .ziex = .{
-            .url = "git+https://github.com/ziex-dev/ziex#63c65d257f574e84f4c37369056260fd7ea6ef0e",
-            .hash = "ziex-0.3.0-dev-Z3YcvXaimwC81KarYIvNlUEfUyrkxSziZj7jgSSCuBBu",
+            .url = "git+https://github.com/ziex-dev/ziex#02550b03a7c0138cb70bdcae88dbbbe03eee536f",
+            .hash = "ziex-0.3.0-dev-Z3YcvZuXngBpiHdhEOrQ0_LZz60ps6td_hyDhHbfV3kO",
         },
         .kit = .{
-            .url = "git+https://github.com/ziex-dev/kit#e6b5e24d5ae68fe88523808e2c81ba49511a4461",
-            .hash = "kit-0.1.0-qdhAz6tVIQDVtLyjNzfJiqMJ0WvmsRUxAO0enYgg60q2",
+            .url = "git+https://github.com/ziex-dev/kit#562bcda9bbafe901f7e5a896fbd502d7b3f9270b",
+            .hash = "kit-0.1.0-qdhAz_VjIQAass9rinayXGgG6uq7egAR-DFWaAlA6uEv",
         },
         .markz = .{
             .url = "git+https://codeberg.org/nurulhudaapon/markz.git?ref=zig-0.17#19af600075fc60775e89a3430dadd94299b13e14",
@@ -27,26 +27,6 @@
         .libical = .{
             .url = "https://github.com/libical/libical/archive/refs/tags/v3.0.20.tar.gz",
             .hash = "N-V-__8AAOcUlQAjl4D6KzwCNfYoBNy-Y--4_E4Jn-tM98-K",
-        },
-        .tree_sitter = .{
-            .url = "git+https://github.com/ziex-dev/zig-tree-sitter.git?ref=ziex#05faec41f255149e2ad106f30968f7a1ed5fe83d",
-            .hash = "tree_sitter-0.26.0-8heIf_HEAQDneRiLr0jnBWMRc5aFEBdSXpYZb_iG7xo1",
-        },
-        .tree_sitter_typescript = .{
-            .url = "https://github.com/tree-sitter/tree-sitter-typescript/archive/refs/tags/v0.23.2.tar.gz",
-            .hash = "N-V-__8AALhpIQFpocCrfuYTb_Vzvxj3QG0T-yqi9x1QNRNM",
-        },
-        .tree_sitter_javascript = .{
-            .url = "https://github.com/tree-sitter/tree-sitter-javascript/archive/refs/tags/v0.25.0.tar.gz",
-            .hash = "N-V-__8AANlfOQB4iUiSxpYjpQ5R6BBgFscc5iYIWIu-9plN",
-        },
-        .tree_sitter_bash = .{
-            .url = "https://github.com/tree-sitter/tree-sitter-bash/archive/refs/tags/v0.25.1.tar.gz",
-            .hash = "N-V-__8AANjenwCy_cXlIbU8nqBzGxMlEHVokLZJYrmIXtoz",
-        },
-        .tree_sitter_json = .{
-            .url = "https://github.com/tree-sitter/tree-sitter-json/archive/refs/tags/v0.24.8.tar.gz",
-            .hash = "N-V-__8AACVXAgA_t-N8nrK20OmKiOtw3RhaBCAnXwQIiQ8g",
         },
         .xml = .{
             .url = "git+https://github.com/ianprime0509/zig-xml.git#4beab29d68ab308af4bd12a4fc4187c24fdad0d6",

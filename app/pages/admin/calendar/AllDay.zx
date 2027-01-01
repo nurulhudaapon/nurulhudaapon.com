@@ -1,0 +1,17 @@
+const AllDay = @This();
+
+const zx = @import("zx");
+const view = @import("view.zig");
+const css = zx.style.css(@import("style.zig"));
+
+chips: []const view.Chip,
+
+pub fn render(self: AllDay, allocator: zx.Allocator) zx.Component {
+    return (
+        <div @{allocator} class={css.allday}>
+            {for (self.chips) |c| (
+                <span class={css.chip} style={c.style} title={c.title}>{c.title}</span>
+            )}
+        </div>
+    );
+}

@@ -1,0 +1,157 @@
+pub const AskForm = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const ask = @import("../../ask.zig");
+const spam = @import("../../spam.zig");
+const QuestionCard = @import("QuestionCard.zx");
+const css = zx.style.css(@import("style.zig"));
+const site_css = zx.style.css(@import("../style.zig"));
+
+proof: u32,
+questions: []const ask.Question,
+
+pub fn render(self: AskForm, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const form = hooks.state(State, .{ .n = self.proof });
+    const submit_action = hooks.action(submit, .{form}, .{});
+    const pending = submit_action.pending;
+    const alloc = allocator;
+    const state = form.get();
+    const questions = newestFirst(alloc, state.asked, self.questions);
+    const status_class = switch (state.tone) {
+        .none => css.status,
+        .ok => css.status ++ " " ++ css.status_ok,
+        .err => css.status ++ " " ++ css.status_err,
+    };
+
+    return (
+        <div @allocator={alloc} class={css.form_wrap}>
+            <div class={css.form_card}>
+                <form class={css.form} key={state.form_key} action={submit_action}>
+                    <textarea
+                        class={css.textarea}
+                        name="question"
+                        rows="4"
+                        cols="30"
+                        required
+                        autofocus
+                        maxlength="1000"
+                        placeholder="Ask me anything..."
+                        disabled={pending}
+                    ></textarea>
+                    <input class={site_css.form_hp} type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+                    <div class={css.form_actions}>
+                        <p class={status_class} role="status" aria-live="polite">{state.msg}</p>
+                        <button class={css.submit} type="submit" disabled={pending}>
+                            {if (pending) "Submitting…" else "Submit"}
+                        </button>
+                    </div>
+                </form>
+            </div>
+
+            {if (questions.len > 0) (
+                <div class={css.list}>
+                    <h2 class={css.list_title}>Your questions</h2>
+                    {for (questions) |q| (
+                        <QuestionCard key={q.id} q={q} />
+                    )}
+                </div>
+            )}
+        </div>
+    );
+}
+
+const Tone = enum { none, ok, err };
+
+// `n` is the render-time proof. `asked` holds questions saved since the page
+// loaded, newest first. Bumping `form_key` remounts the form to clear it, so it
+// only changes on a save and errors keep what was typed.
+const State = struct {
+    n: u32 = 0,
+    tone: Tone = .none,
+    msg: []const u8 = "",
+    asked: []const ask.Question = &.{},
+    form_key: u32 = 0,
+
+    fn with(self: State, tone: Tone, msg: []const u8) State {
+        var next = self;
+        next.tone = tone;
+        next.msg = msg;
+        return next;
+    }
+};
+
+const AskInput = struct {
+    question: []const u8,
+    website: []const u8,
+};
+
+fn newestFirst(allocator: zx.Allocator, asked: []const ask.Question, loaded: []const ask.Question) []const ask.Question {
+    if (asked.len == 0) return loaded;
+    var out = std.ArrayList(ask.Question).initCapacity(allocator, asked.len + loaded.len) catch return loaded;
+    out.appendSliceAssumeCapacity(asked);
+    outer: for (loaded) |q| {
+        for (asked) |a| if (a.id == q.id) continue :outer;
+        out.appendAssumeCapacity(q);
+    }
+    return out.items;
+}
+
+const max_question_len = 1000;
+
+pub fn submit(a: *zx.server.Action, form: *zx.State(State)) void {
+    const input = a.form(AskInput);
+    const arena = a.arena;
+    const prev = form.get();
+    const now = std.Io.Timestamp.now(a.io, .real).toSeconds();
+
+    var thanks = prev.with(.ok, "Thanks! Your question was sent.");
+    thanks.form_key +%= 1;
+
+    const question = std.mem.trim(u8, input.question, " \t\r\n");
+    if (question.len == 0 or question.len > max_question_len)
+        return form.set(prev.with(.err, "Please enter a question (up to 1000 characters)."));
+
+    // Bots get a plain "thanks" so they can't tell what tripped. The cookie is set
+    // on render, so a request without one never loaded the form.
+    const visitor_id = visitorCookie(a.request) orelse return form.set(thanks);
+    if (input.website.len > 0) return form.set(thanks);
+    if (!spam.validProof(visitor_id, prev.n, now))
+        return form.set(prev.with(.err, "This page has expired. Please refresh and ask again."));
+
+    const ip_hash = spam.ipHash(arena, a.request.headers.get("cf-connecting-ip"));
+    const verdict = ask.gate(arena, visitor_id, ip_hash, question) catch |err| blk: {
+        std.log.err("Failed to check question limits: {any}", .{err});
+        break :blk .ok;
+    };
+    switch (verdict) {
+        .ok => {},
+        .limited => return form.set(prev.with(.err, "You've asked a lot today. Please try again tomorrow.")),
+        .duplicate => return form.set(prev.with(.err, "This question has already been asked.")),
+    }
+
+    const ua = a.request.headers.get("user-agent") orelse "unknown";
+    const visitor_json = arena.print("{{\"userAgent\":\"{s}\"}}", .{ua}) catch "{}";
+    const id = ask.insert(question, visitor_id, visitor_json, ip_hash) catch |err| {
+        std.log.err("Failed to insert question: {any}", .{err});
+        return form.set(prev.with(.err, "Something went wrong. Please try again."));
+    };
+
+    const asked = arena.alloc(ask.Question, prev.asked.len + 1) catch return form.set(thanks);
+    asked[0] = .{
+        .id = id,
+        .question = arena.print("{s}", .{question}) catch question,
+        .visitor_id = visitor_id,
+        .created_at = arena.print("{d}", .{now}) catch "",
+    };
+    @memcpy(asked[1..], prev.asked);
+    thanks.asked = asked;
+    form.set(thanks);
+}
+
+pub const visitor_cookie = "visitor_id";
+
+pub fn visitorCookie(request: zx.server.Request) ?[]const u8 {
+    const id = request.cookies.get(visitor_cookie) orelse return null;
+    return if (id.len > 0) id else null;
+}

@@ -1,0 +1,27 @@
+const DayColumn = @This();
+
+const zx = @import("zx");
+const view = @import("view.zig");
+const css = zx.style.css(@import("style.zig"));
+
+day: view.Day,
+
+pub fn render(self: DayColumn, allocator: zx.Allocator) zx.Component {
+    const d = self.day;
+    return (
+        <div @{allocator} class={css.col}>
+            {if (d.work_style) |s| (
+                <div class={css.work} style={s}></div>
+            )}
+            {for (d.blocks) |b| (
+                <div class={b.class} style={b.style} title={b.tooltip}>
+                    <span class={css.ev_title}>{b.title}</span>
+                    <span class={css.ev_time}>{b.time}</span>
+                </div>
+            )}
+            {if (d.now_style) |s| (
+                <div class={css.now} style={s}></div>
+            )}
+        </div>
+    );
+}

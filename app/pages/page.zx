@@ -1,20 +1,20 @@
 pub fn Page(ctx: zx.Page) zx.Component {
     return (
-        <main @allocator={ctx.arena} class="page-home">
-            <div class="home-copy">
-                <h1 class="home-name">Nurul Huda (Apon)</h1>
-                <h2 class="home-role">
+        <main @allocator={ctx.arena} class={css.page_home}>
+            <div class={css.home_copy}>
+                <h1 class={css.home_name}>Nurul Huda (Apon)</h1>
+                <h2 class={css.home_role}>
                     Staff Engineer at{" "}
                     <a href="https://vyg.ai" target="_blank" rel="noopener noreferrer">Voyage Mobile, Inc.</a>
                 </h2>
-                <p class="home-bio">
+                <p class={css.home_bio}>
                     Scaling <a href="https://liverecover.com" target="_blank" rel="noopener noreferrer">LiveRecover</a>'s human-powered SMS recovery engine at <a href="https://vyg.ai" target="_blank" rel="noopener noreferrer">VYG</a> and crafting <a href="https://ziex.dev" target="_blank" rel="noopener noreferrer">Ziex</a>, a full-stack web framework for <a href="https://ziglang.org" target="_blank" rel="noopener noreferrer">Zig</a>
                 </p>
                 <Navbar path={ctx.request.pathname} />
             </div>
-            <div class="home-portrait">
+            <div class={css.home_portrait}>
                 <img
-                    class="profile-image"
+                    class={css.profile_image}
                     alt="Nurul Huda (Apon)"
                     width="280"
                     height="280"
@@ -27,4 +27,5 @@ pub fn Page(ctx: zx.Page) zx.Component {
 }
 
 const zx = @import("zx");
-const Navbar = @import("component.zx").Navbar;
+const Navbar = @import("Navbar.zx");
+const css = zx.style.css(@import("style.zig"));

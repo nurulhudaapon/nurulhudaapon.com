@@ -8,7 +8,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.arena.print("/admin/availability?{s}", .{flag}));
+        return response.redirect(ctx, try ctx.arena.print("/admin/availability?{s}", .{flag}));
     }
 
     const rules = settings.load(ctx.arena);
@@ -24,13 +24,13 @@ pub fn Page(ctx: zx.Page) !zx.Component {
         <div @allocator={ctx.arena}>
             <kit.PageHeader title="Availability" description="When people can book you on /schedule. Busy times from your calendar are always excluded." />
             <kit.FlashAlert flash={flash} />
-            <form method="post" action="/admin/availability" class="kit-card adm-settings">
-                <div class="adm-settings-row">
+            <form method="post" action="/admin/availability" class=`kit-card {admin_css.settings}`>
+                <div class={admin_css.settings_row}>
                     <div>
                         <p class="kit-label">Meeting length</p>
                         <p class="kit-hint">Each booking takes one slot.</p>
                     </div>
-                    <div class="adm-inline-fields">
+                    <div class={admin_css.inline_fields}>
                         <select class="kit-select" name="slot_minutes">
                             {for (lengths) |m| (
                                 <option value={m} selected={m == rules.slot_minutes}>{m} minutes</option>
@@ -39,18 +39,18 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                     </div>
                 </div>
 
-                <div class="adm-settings-row">
+                <div class={admin_css.settings_row}>
                     <div>
                         <p class="kit-label">Working hours</p>
                         <p class="kit-hint">{slots.config.timezone} ({slots.config.timezone_label}).</p>
                     </div>
                     <div>
-                        <div class="adm-inline-fields">
+                        <div class={admin_css.inline_fields}>
                             <input class="kit-input" type="time" name="day_start" step="300" required value={settings.formatTime(ctx.arena, rules.day_start)} />
                             <span class="kit-hint">to</span>
                             <input class="kit-input" type="time" name="day_end" step="300" required value={settings.formatTime(ctx.arena, rules.day_end)} />
                         </div>
-                        <div class="adm-slot-preview" aria-label="Slots per day">
+                        <div class={css.slot_preview} aria-label="Slots per day">
                             {for (slotStarts(ctx.arena, rules)) |label| (
                                 <span>{label}</span>
                             )}
@@ -58,13 +58,13 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                     </div>
                 </div>
 
-                <div class="adm-settings-row">
+                <div class={admin_css.settings_row}>
                     <div>
                         <p class="kit-label">Open days</p>
                     </div>
-                    <div class="adm-days">
+                    <div class={css.days}>
                         {for (weekdays) |d| (
-                            <label class="adm-day">
+                            <label class={css.day}>
                                 <input type="checkbox" name={dayField(ctx.arena, d)} value="on" checked={rules.open_days.contains(d)} />
                                 <span>{slots.weekday_names[@backingInt(d)]}</span>
                             </label>
@@ -72,12 +72,12 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                     </div>
                 </div>
 
-                <div class="adm-settings-row">
+                <div class={admin_css.settings_row}>
                     <div>
                         <p class="kit-label">Booking window</p>
                         <p class="kit-hint">How far ahead people can book, and how much notice you need.</p>
                     </div>
-                    <div class="adm-inline-fields">
+                    <div class={admin_css.inline_fields}>
                         <input class="kit-input" type="number" name="horizon_days" min="1" max="90" required value={rules.horizon_days} />
                         <span class="kit-hint">days ahead, at least</span>
                         <input class="kit-input" type="number" name="min_notice_hours" min="0" max="336" required value={rules.min_notice_hours} />
@@ -85,7 +85,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                     </div>
                 </div>
 
-                <div class="adm-settings-row">
+                <div class={admin_css.settings_row}>
                     <div>
                         <p class="kit-label">Default meeting link</p>
                         <p class="kit-hint">Where /meet sends people unless a booking has its own link.</p>
@@ -95,7 +95,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                     </div>
                 </div>
 
-                <div class="adm-settings-foot">
+                <div class={admin_css.settings_foot}>
                     <kit.Button variant={.ghost} href="/admin/availability">Discard</kit.Button>
                     <kit.Button variant={.primary} type={.submit}>Save changes</kit.Button>
                 </div>
@@ -150,6 +150,8 @@ pub const options: zx.Page.Options = .{
 const std = @import("std");
 const zx = @import("zx");
 const kit = @import("kit");
-const ui = @import("../ui.zx");
-const slots = @import("../../../schedule.zig").slots;
-const settings = @import("../../../schedule.zig").settings;
+const response = @import("../response.zx");
+const slots = @import("../../../schedule/slots.zig");
+const settings = @import("../../../schedule/settings.zig");
+const css = zx.style.css(@import("style.zig"));
+const admin_css = zx.style.css(@import("../style.zig"));

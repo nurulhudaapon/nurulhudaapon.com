@@ -2,12 +2,12 @@ pub fn Page(ctx: zx.Page) zx.Component {
     ctx.store.set("title", "About - Nurul Huda (Apon)");
     ctx.store.set("description", "Building high quality software for companies and crafting Ziex, a full-stack web framework for Zig.");
     return (
-        <main @allocator={ctx.arena} class="page-inner page-about">
-            <div class="page-inner-content">
-                <div class="page-nav">
+        <main @allocator={ctx.arena} class={css.page_inner}>
+            <div class={css.page_inner_content}>
+                <div class={css.page_nav}>
                     <Navbar path={ctx.request.pathname} />
                 </div>
-                <div class="about-content">
+                <div class={css.about_content}>
                     <p>
                         I currently live in Dhaka, Bangladesh and work remotely as a Staff Engineer at{" "}
                         <a href="https://vyg.ai" target="_blank" rel="noopener noreferrer">Voyage Mobile, Inc.</a>{" "}
@@ -35,4 +35,5 @@ pub fn Page(ctx: zx.Page) zx.Component {
 }
 
 const zx = @import("zx");
-const Navbar = @import("../component.zx").Navbar;
+const Navbar = @import("../Navbar.zx");
+const css = zx.style.css(@import("../style.zig"));

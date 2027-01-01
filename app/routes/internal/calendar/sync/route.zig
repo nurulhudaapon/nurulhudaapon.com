@@ -17,4 +17,4 @@ pub const options: zx.Route.Options = .{ .rendering = .request };
 
 const std = @import("std");
 const zx = @import("zx");
-const calendars = @import("../../../../schedule.zig").calendars;
+const calendars = @import("../../../../schedule/calendars.zig");

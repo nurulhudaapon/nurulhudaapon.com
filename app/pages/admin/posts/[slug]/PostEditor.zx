@@ -1,0 +1,569 @@
+pub const PostEditor = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const web = zx.client.web;
+const store = @import("../../../../blog/store.zig");
+const publishing = @import("../../../../blog/publishing.zig");
+const posts = @import("../../../../blog/posts.zig");
+const css = zx.style.css(@import("style.zig"));
+const admin_css = zx.style.css(@import("../../style.zig"));
+const post_css = zx.style.css(@import("../../../blog/[id]/style.zig"));
+
+slug: []const u8,
+published: bool,
+saved: Saved,
+title: []const u8,
+subtitle: []const u8,
+cover: []const u8,
+body: []const u8,
+
+pub fn render(self: PostEditor, allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks) zx.Component {
+    // Only `Doc` is bound to the action; `Ui` stays in the browser.
+    const doc_st = hooks.state(Doc, .{ .slug = self.slug, .published = self.published, .saved = self.saved });
+    const save = hooks.action(submit, .{doc_st}, .{ .on_settle = client.settled });
+    const st = hooks.state(Ui, .{
+        .subtitle = self.subtitle.len > 0,
+        .cover = self.cover,
+        .words = words(self.body),
+    });
+    if (comptime zx.platform.role == .client) client.attach(io, doc_st, st, self.slug, self.body);
+    const alloc = allocator;
+    const u = st.get();
+    const doc = doc_st.get();
+    const busy = save.pending or u.intent != .none;
+
+    return (
+        <form @allocator={alloc} id="pe-form" action={save} class={css.root} data-rail="">
+            <input type="hidden" id="pe-html" name="html" value="" />
+            <input type="hidden" id="pe-intent" name="intent" value="" />
+            <input type="hidden" name="cover" value={u.cover} />
+            <header class={css.bar}>
+                <nav class={css.crumbs}>
+                    <label class=`kit-btn kit-btn-ghost kit-btn-icon {css.menu}` for="kit-shell-open" title="Menu" aria-label="Menu"><kit.Icon name={.menu} /></label>
+                    <a href="/admin/posts">Posts</a>
+                    <span aria-hidden="true">/</span>
+                    <span class={css.crumb_current}>{if (doc.published) "Published" else "Drafts"}</span>
+                    <a class="kit-btn kit-btn-ghost kit-btn-icon" href="/admin/posts/new" title="New post" aria-label="New post"><kit.Icon name={.plus} /></a>
+                </nav>
+                <div class={css.bar_actions}>
+                    <span class={css.meta} role="status">{if (u.status.len > 0) u.status else alloc.print("{d} words", .{u.words}) catch ""}</span>
+                    <span class={if (u.dirty or doc.saved == .draft) "kit-badge is-primary" else "kit-badge"}>
+                        {if (u.dirty) "Unsaved changes" else if (doc.saved == .draft) "Unpublished changes" else "Saved"}
+                    </span>
+                    {if (doc.published) (
+                        <kit.Button variant={.ghost} href={alloc.print("/blog/{s}", .{doc.slug}) catch "/blog"} target="_blank">View <kit.Icon name={.external_link} /></kit.Button>
+                    )}
+                    {if (doc.saved == .draft) (
+                        <kit.Button variant={.ghost} disabled={busy} onclick={hooks.bind(discardDraft, .{})}>
+                            {if (busy and u.intent == .discard) "Discarding…" else "Discard"}
+                        </kit.Button>
+                    )}
+                    <kit.Button disabled={busy} onclick={hooks.bind(saveDraft, .{})}>
+                        {if (busy and u.intent == .save) "Saving…" else "Save draft"}
+                    </kit.Button>
+                    <kit.Button variant={.primary} disabled={busy} onclick={hooks.bind(publish, .{})}>
+                        {if (busy and u.intent == .publish) "Publishing…" else if (doc.published) "Update" else "Publish"}
+                    </kit.Button>
+                </div>
+            </header>
+
+            <div class={css.doc}>
+                <div class={css.sheet}>
+                    <kit.FlashAlert flash={doc.notice} />
+                    <div class={css.tools}>
+                        <div class={css.tools_lead}>
+                            {if (u.cover.len == 0) (
+                                <label class="kit-btn kit-btn-ghost">
+                                    <kit.Icon name={.image} /> Cover
+                                    <input type="file" accept="image/*" hidden onchange={hooks.bind(pickCover, .{})} />
+                                </label>
+                            )}
+                            {if (!u.subtitle) (
+                                <kit.Button variant={.ghost} onclick={hooks.bind(showSubtitle, .{})}><kit.Icon name={.plus} /> Subtitle</kit.Button>
+                            )}
+                        </div>
+                        <div class={admin_css.card_tabs} role="tablist" aria-label="Editor">
+                            <button type="button" class={admin_css.card_tab} role="tab" aria-selected={if (u.mode == .rich) "true" else "false"} onclick={hooks.bind(richMode, .{})}>Rich</button>
+                            <button type="button" class={admin_css.card_tab} role="tab" aria-selected={if (u.mode == .markdown) "true" else "false"} onclick={hooks.bind(markdownMode, .{})}>Markdown</button>
+                            <button type="button" class={admin_css.card_tab} role="tab" aria-selected={if (u.mode == .preview) "true" else "false"} onclick={hooks.bind(previewMode, .{})}>Preview</button>
+                        </div>
+                    </div>
+
+                    {if (u.cover.len > 0) (
+                        <figure class={css.cover}>
+                            <img src={if (std.mem.startsWith(u8, u.cover, "images/")) alloc.print("/blog/{s}", .{u.cover}) catch u.cover else u.cover} alt="Cover" />
+                            <button type="button" class=`kit-btn {css.cover_remove}` onclick={hooks.bind(removeCover, .{})}><kit.Icon name={.trash} /> Remove cover</button>
+                        </figure>
+                    )}
+
+                    <textarea class={css.title} id="pe-title" name="title" rows="1" placeholder="Title" oninput={hooks.bind(markDirty, .{})}>{self.title}</textarea>
+                    {if (u.subtitle) (
+                        <input class={css.subtitle} id="pe-subtitle" name="subtitle" value={self.subtitle} placeholder="Subtitle" oninput={hooks.bind(markDirty, .{})} />
+                    )}
+
+                    <div class={if (u.mode == .preview) css.body ++ " " ++ css.hidden else css.body}>
+                        <BodyEditor id="pe-body" name="body" label="Post" value={self.body} toolbar={false} placeholder="Write your story, or press / for commands…" rows={20} />
+                    </div>
+                    {if (u.mode == .preview) (<article class=`{css.body} {post_css.content} {css.preview}` @escaping={.none}>{u.preview_html}</article>)}
+                </div>
+            </div>
+        </form>
+    );
+}
+
+pub const Saved = enum { original, draft };
+
+const Intent = enum { none, save, discard, publish };
+
+/// What the server knows; actions send it and set it back.
+const Doc = struct {
+    slug: []const u8 = "",
+    published: bool = false,
+    saved: Saved = .original,
+    notice: ?kit.Flash = null,
+    /// The published version, after discarding a draft.
+    restore: ?publishing.Content = null,
+    /// The post no longer exists (a new post's draft was discarded).
+    gone: bool = false,
+};
+
+pub fn submit(a: *zx.server.Action, doc: *zx.State(Doc)) void {
+    var next = doc.get();
+    next.notice = null;
+    next.restore = null;
+    if (run(a, &next)) |_| {} else |err| {
+        const text = switch (err) {
+            error.MissingTitle => "Give the post a title first.",
+            error.SlugTaken => "Another post already uses this title's URL.",
+            else => blk: {
+                std.log.err("posts: {s} failed: {any}", .{ next.slug, err });
+                break :blk "Couldn't save. Check the server logs.";
+            },
+        };
+        next.notice = .{ .kind = .err, .text = text };
+    }
+    doc.set(next);
+}
+
+fn run(a: *zx.server.Action, doc: *Doc) !void {
+    const fd = a.request.form();
+    const intent = std.meta.stringToEnum(Intent, fd.get("intent") orelse "") orelse .save;
+
+    if (intent == .discard) {
+        doc.restore = try publishing.discard(a.arena, a.io, doc.slug) orelse {
+            doc.gone = true;
+            return;
+        };
+        doc.saved = .original;
+        doc.notice = .{ .kind = .ok, .text = "Draft discarded. Showing the published version." };
+        return;
+    }
+
+    var fields: publishing.Fields = .{};
+    inline for (.{ "title", "subtitle", "cover", "body" }) |name| @field(fields, name) = fd.get(name) orelse "";
+
+    if (intent == .save) {
+        doc.slug = try publishing.saveDraft(a.arena, a.io, doc.slug, fields);
+        doc.saved = .draft;
+        doc.notice = .{ .kind = .ok, .text = "Draft saved. Publish to make it live." };
+        return;
+    }
+
+    doc.slug = try publishing.publish(a.arena, a.io, doc.slug, fields, fd.get("html") orelse "");
+    doc.published = true;
+    doc.saved = .original;
+    doc.notice = .{ .kind = .ok, .text = "Published. The post is live; sync from Posts to commit it to git." };
+}
+
+const Mode = enum { rich, markdown, preview };
+
+const Ui = struct {
+    mode: Mode = .rich,
+    subtitle: bool = false,
+    cover: []const u8 = "",
+    words: usize = 0,
+    preview_html: []const u8 = "",
+    status: []const u8 = "",
+    dirty: bool = false,
+    /// What the form is submitting, for the buttons' loading labels.
+    intent: Intent = .none,
+};
+
+const BodyEditor = kit.editor.With(.{
+    .onchange = client.changed,
+    .upload = client.upload,
+    .resolve = store.publicSrc,
+    .image = image_options,
+});
+
+// --- Client --- //
+
+const client = struct {
+    var io: std.Io = undefined;
+    // Handlers use these: `e.state` hands out slots in call order, and `Doc` comes first.
+    var target: ?*zx.State(Ui) = null;
+    var doc_target: ?*zx.State(Doc) = null;
+    var slug: []const u8 = "";
+    var body: []const u8 = "";
+    var src_buf: [512]u8 = undefined;
+    var attached = false;
+
+    fn attach(component_io: std.Io, doc: *zx.State(Doc), st: *zx.State(Ui), post_slug: []const u8, initial: []const u8) void {
+        io = component_io;
+        doc_target = doc;
+        target = st;
+        if (attached) return;
+        attached = true;
+        slug = zx.allocator.dupe(u8, post_slug) catch "";
+        body = zx.allocator.dupe(u8, initial) catch "";
+    }
+
+    fn editor() ?*kit.editor.Surface {
+        return kit.editor.find("pe-body");
+    }
+
+    fn changed(e: *kit.editor.Surface) void {
+        if (comptime zx.platform.role != .client) return;
+        setBody(zx.allocator.dupe(u8, e.markdown()) catch return);
+    }
+
+    /// Keeps the word count in step; the editor fills in the form's `body`.
+    fn setBody(md: []u8) void {
+        const same = std.mem.eql(u8, std.mem.trim(u8, md, "\n"), std.mem.trim(u8, body, "\n"));
+        zx.allocator.free(body);
+        body = md;
+        if (same) return;
+        const st = target orelse return;
+        var next = st.get();
+        next.words = words(md);
+        next.status = "";
+        next.dirty = true;
+        st.set(next);
+    }
+
+    fn setField(id: []const u8, value: []const u8) void {
+        const doc = web.document();
+        defer doc.deinit();
+        const el = doc.getElementById(id) orelse return;
+        defer el.deinit();
+        el.as(web.HtmlInputElement).setValue(value);
+    }
+
+    fn fieldValue(arena: zx.Allocator, name: []const u8) []const u8 {
+        const doc = web.document();
+        defer doc.deinit();
+        const el = doc.querySelector(name) orelse return "";
+        defer el.deinit();
+        return el.as(web.HtmlInputElement).value(arena) catch "";
+    }
+
+    /// New posts keep images under the slug their title will publish as.
+    fn imageSlug(arena: zx.Allocator) []const u8 {
+        if (slug.len > 0) return slug;
+        const from_title = posts.slugify(arena, fieldValue(arena, "#pe-title")) catch "";
+        return if (from_title.len > 0) from_title else "untitled";
+    }
+
+    fn upload(image: kit.editor.Image) ?[]const u8 {
+        if (comptime zx.platform.role != .client) return null;
+        var arena: std.heap.ArenaAllocator = .init(zx.allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        status("Uploading image…");
+        if (image.alternate) |bytes| {
+            const stem = image.name[0 .. std.mem.lastIndexOfScalar(u8, image.name, '.') orelse image.name.len];
+            const name = std.fmt.allocPrint(a, "{s}.avif", .{stem}) catch return null;
+            _ = put(a, name, "image/avif", bytes, null) catch |err| std.log.warn("editor: avif upload failed: {t}", .{err});
+        }
+        const src = put(a, image.name, image.mime, image.bytes, .{ .width = image.width, .height = image.height, .placeholder = image.placeholder }) catch |err| return failed(err);
+        status("");
+        const n = @min(src.len, src_buf.len);
+        @memcpy(src_buf[0..n], src[0..n]);
+        return src_buf[0..n];
+    }
+
+    fn put(a: zx.Allocator, name: []const u8, mime: []const u8, bytes: []const u8, info: ?store.Info) ![]const u8 {
+        var http: zx.http.Client = .{ .io = io, .allocator = a };
+        defer http.deinit();
+        const url = try std.fmt.allocPrint(a, "/admin/posts/{s}/image?name={f}", .{ imageSlug(a), std.fmt.alt(std.Uri.Component{ .raw = name }, .formatQuery) });
+        var headers: std.ArrayList(std.http.Header) = .empty;
+        try headers.append(a, .{ .name = "Content-Type", .value = mime });
+        if (info) |i| try infoHeaders(a, &headers, i);
+        const res = try http.fetch(.{ .url = url, .method = .PUT, .payload = bytes, .headers = headers.items });
+        if (res.status.class() != .success) return error.UploadFailed;
+        return a.dupe(u8, res.body);
+    }
+
+    fn infoHeaders(a: zx.Allocator, headers: *std.ArrayList(std.http.Header), i: store.Info) !void {
+        if (i.width == 0 or i.height == 0) return;
+        try headers.append(a, .{ .name = "X-Image-Width", .value = try std.fmt.allocPrint(a, "{d}", .{i.width}) });
+        try headers.append(a, .{ .name = "X-Image-Height", .value = try std.fmt.allocPrint(a, "{d}", .{i.height}) });
+        if (i.placeholder.len > 0) try headers.append(a, .{ .name = "X-Image-Placeholder", .value = i.placeholder });
+    }
+
+    /// Records sizes and placeholders the bucket lacks for images in `md`, computed here from the images.
+    fn backfill(md: []const u8) void {
+        var arena: std.heap.ArenaAllocator = .init(zx.allocator);
+        defer arena.deinit();
+        const a = arena.allocator();
+        const keys = store.imageKeys(a, md) catch return;
+        var http: zx.http.Client = .{ .io = io, .allocator = a };
+        defer http.deinit();
+        for (keys) |key| {
+            const base = std.fmt.allocPrint(a, "/admin/posts/{s}/image?src={f}", .{ imageSlug(a), std.fmt.alt(std.Uri.Component{ .raw = key }, .formatQuery) }) catch return;
+            const known = http.fetch(.{ .url = base, .method = .GET }) catch continue;
+            if (known.status.class() != .success or !std.mem.eql(u8, known.body, "0")) continue;
+            status("Preparing images…");
+            const m = measure(a, key) catch |err| {
+                std.log.warn("editor: measuring {s} failed: {t}", .{ key, err });
+                continue;
+            };
+            var headers: std.ArrayList(std.http.Header) = .empty;
+            infoHeaders(a, &headers, .{ .width = m.width, .height = m.height, .placeholder = m.placeholder }) catch continue;
+            _ = http.fetch(.{ .url = base, .method = .POST, .headers = headers.items }) catch continue;
+        }
+    }
+
+    fn measure(a: zx.Allocator, key: []const u8) !kit.editor.images.Measured {
+        var buf: [512]u8 = undefined;
+        const res: web.Response = .{ .h = try zx.client.js.awaitValue(web.window().fetch(store.publicSrc(key, &buf), null).h) };
+        defer res.deinit();
+        if (!res.ok()) return error.NotFound;
+        const blob: web.Blob = .{ .h = try zx.client.js.awaitValue(res.blob().h) };
+        defer blob.deinit();
+        return kit.editor.images.measure(a, blob, image_options);
+    }
+
+    fn failed(err: anyerror) ?[]const u8 {
+        std.log.warn("editor: upload failed: {t}", .{err});
+        status("Image upload failed.");
+        return null;
+    }
+
+    fn status(text: []const u8) void {
+        const st = target orelse return;
+        var next = st.get();
+        next.status = text;
+        st.set(next);
+    }
+
+    fn dirty() void {
+        const st = target orelse return;
+        var next = st.get();
+        if (next.dirty) return;
+        next.dirty = true;
+        st.set(next);
+    }
+
+    /// Sets what the form submits and submits it to the `submit` action.
+    fn send(intent: Intent) void {
+        const st = target orelse return;
+        var next = st.get();
+        next.intent = intent;
+        next.status = "";
+        st.set(next);
+        setField("pe-intent", @tagName(intent));
+        // From a handler that waited (JSPI), ziex can't intercept the submit and the
+        // browser would post the form natively too; submit once the handler is done.
+        _ = web.window().requestAnimationFrame(.fromFn(submitForm, .{ .once = true }));
+    }
+
+    fn submitForm(_: []const zx.client.js.Value) void {
+        const doc = web.document();
+        defer doc.deinit();
+        const form = doc.getElementById("pe-form") orelse return;
+        defer form.deinit();
+        form.as(web.HtmlFormElement).requestSubmit(null);
+    }
+
+    fn settled(outcome: zx.ActionHandle.Outcome) void {
+        if (comptime zx.platform.role != .client) return;
+        const st = target orelse return;
+        const doc_st = doc_target orelse return;
+        var next = st.get();
+        var doc = doc_st.get();
+        const intent = next.intent;
+        next.intent = .none;
+        if (outcome != .ok) next.status = "Couldn't reach the server.";
+        const ok = outcome == .ok and (doc.notice == null or doc.notice.?.kind == .ok);
+        if (ok) next.dirty = false;
+
+        if (doc.gone) return navigate("/admin/posts");
+        if (doc.restore) |r| {
+            restore(&next, r);
+            doc.restore = null;
+            doc_st.set(doc);
+        }
+        if (ok and intent != .discard and !std.mem.eql(u8, slug, doc.slug)) {
+            slug = zx.allocator.dupe(u8, doc.slug) catch slug;
+            var buf: [256]u8 = undefined;
+            replaceUrl(std.fmt.bufPrint(&buf, "/admin/posts/{s}", .{slug}) catch return st.set(next));
+        }
+        st.set(next);
+    }
+
+    fn restore(next: *Ui, r: publishing.Content) void {
+        setField("pe-title", r.title);
+        setField("pe-subtitle", r.subtitle);
+        next.cover = zx.allocator.dupe(u8, r.cover) catch "";
+        next.subtitle = r.subtitle.len > 0;
+        const md = zx.allocator.dupe(u8, r.body) catch return;
+        zx.allocator.free(body);
+        body = md;
+        next.words = words(md);
+        if (editor()) |e| e.setMarkdown(md) catch {};
+    }
+
+    fn replaceUrl(url: []const u8) void {
+        if (comptime zx.platform.role != .client) return;
+        const history = web.window().history();
+        defer history.deinit();
+        history.replaceState(null, "", url);
+    }
+
+    fn navigate(url: []const u8) void {
+        if (comptime zx.platform.role != .client) return;
+        const location = web.window().location();
+        defer location.deinit();
+        location.assign(url);
+    }
+
+    fn show(mode: Mode) void {
+        if (comptime zx.platform.role != .client) return;
+        const st = target orelse return;
+        var next = st.get();
+        next.mode = mode;
+        if (mode == .preview) next.preview_html = if (renderer.render(zx.allocator, body)) |r| r.html else |_| "<p>Couldn't render this markdown.</p>";
+        st.set(next);
+        const e = editor() orelse return;
+        if (mode != .preview and e.shown.is_source != (mode == .markdown)) e.run(.source);
+    }
+};
+
+fn richMode() void {
+    client.show(.rich);
+}
+
+fn markdownMode() void {
+    client.show(.markdown);
+}
+
+fn previewMode() void {
+    client.show(.preview);
+}
+
+fn showSubtitle() void {
+    const st = client.target orelse return;
+    var next = st.get();
+    next.subtitle = true;
+    st.set(next);
+}
+
+fn removeCover() void {
+    const st = client.target orelse return;
+    var next = st.get();
+    next.cover = "";
+    next.dirty = true;
+    st.set(next);
+}
+
+fn pickCover(e: zx.client.Event) void {
+    if (comptime zx.platform.role != .client) return;
+    const input = e.native(web.Event).target() orelse return;
+    defer input.deinit();
+    const files = input.as(web.HtmlInputElement).files() orelse return;
+    defer files.deinit();
+    const file = files.item(0) orelse return;
+    defer file.deinit();
+    kit.editor.ImageTools.open(zx.allocator, file, .{
+        .max_width = cover_options.max_width,
+        .quality = cover_options.quality,
+        .original = @intFromFloat(file.size()),
+        .estimate = estimateCover,
+    }, null, coverEdited) catch {
+        client.status("Couldn't read that image.");
+    };
+    input.as(web.HtmlInputElement).setValue("");
+}
+
+fn estimateCover(_: ?*anyopaque, bitmap: web.ImageBitmap, quality: f64) ?kit.editor.Sizes {
+    return kit.editor.images.estimate(zx.allocator, bitmap, quality, cover_options);
+}
+
+fn coverEdited(_: ?*anyopaque, result: ?kit.editor.ImageTools.Result) void {
+    const r = result orelse return;
+    const bitmap = r.bitmap;
+    defer bitmap.deinit();
+    const st = client.target orelse return;
+    var arena: std.heap.ArenaAllocator = .init(zx.allocator);
+    defer arena.deinit();
+    const image = kit.editor.images.encodeBitmap(arena.allocator(), bitmap, "cover", cover_options.withQuality(r.quality)) catch return client.status("Couldn't read that image.");
+    const src = client.upload(image) orelse return;
+    var next = st.get();
+    next.cover = zx.allocator.dupe(u8, src) catch return;
+    next.dirty = true;
+    st.set(next);
+}
+
+fn markDirty() void {
+    client.dirty();
+}
+
+fn saveDraft() void {
+    client.send(.save);
+}
+
+fn discardDraft() void {
+    client.send(.discard);
+}
+
+// Rendered in the browser's worker so publishing doesn't render on the server.
+fn publish() void {
+    if (comptime zx.platform.role != .client) return;
+    var arena: std.heap.ArenaAllocator = .init(zx.allocator);
+    defer arena.deinit();
+    const md = client.body;
+    const cover = if (client.target) |st| st.get().cover else "";
+    client.backfill(std.fmt.allocPrint(arena.allocator(), "{s}\n{s}", .{ cover, md }) catch md);
+    client.status("Rendering…");
+    const rendered = renderer.render(arena.allocator(), md) catch |err| {
+        std.log.warn("editor: render failed: {t}", .{err});
+        return client.status("Couldn't render the post.");
+    };
+    client.setField("pe-html", rendered.html);
+    client.send(.publish);
+}
+
+fn words(md: []const u8) usize {
+    return kit.editor.wordCount(zx.allocator, md) catch 0;
+}
+
+// Markdown runs in one Web Worker, libwebp and libavif in another.
+const renderer = zx.client.Worker.of(@import("worker.zig"));
+
+const encoder = zx.client.Worker.of(@import("image/worker.zig"));
+
+// libwebp gives every browser the same encoder; Safari's canvas can't write WebP.
+const image_options: kit.editor.ImageOptions = .{
+    .encode = encodeWebp,
+    .alternate = .{ .mime = "image/avif", .quality = 0.6, .encode = encodeAvif },
+    .tools = true,
+};
+
+const cover_options: kit.editor.ImageOptions = blk: {
+    var o = image_options;
+    o.max_width = 2000;
+    break :blk o;
+};
+
+fn encodeWebp(gpa: zx.Allocator, px: kit.editor.Pixels) anyerror![]u8 {
+    if (comptime zx.platform.role != .client) return error.Unsupported;
+    return encoder.encodeWebp(gpa, px.rgba, px.width, px.height, @floatCast(px.quality * 100));
+}
+
+fn encodeAvif(gpa: zx.Allocator, px: kit.editor.Pixels) anyerror![]u8 {
+    if (comptime zx.platform.role != .client) return error.Unsupported;
+    return encoder.encodeAvif(gpa, px.rgba, px.width, px.height, @intFromFloat(px.quality * 100));
+}

@@ -1,0 +1,70 @@
+pub const GroupItem = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const finance = @import("../../../../finance.zig");
+const view = @import("../view.zig");
+const action = @import("action.zig");
+const css = zx.style.css(@import("../style.zig"));
+const admin_css = zx.style.css(@import("../../style.zig"));
+
+name: []const u8,
+account_count: i64,
+
+pub fn render(self: GroupItem, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const group = hooks.state(State, .{ .name = self.name });
+    const rename = hooks.action(renameGroup, .{group}, .{});
+    const remove = hooks.action(ungroup, .{group}, .{});
+    const alloc = allocator;
+    const state = group.get();
+
+    if (state.removed) return (<tr @allocator={alloc} hidden></tr>);
+
+    return (
+        <tr @allocator={alloc}>
+            <td>
+                <form action={rename} class={admin_css.inline_fields}>
+                    <input class="kit-input" name="name" value={state.name} required aria-label="Group name" disabled={rename.pending} />
+                    <kit.Button variant={.ghost} type={.submit} disabled={rename.pending}>
+                        {if (rename.pending) "Saving…" else "Rename"}
+                    </kit.Button>
+                </form>
+                {if (state.err.len > 0) (
+                    <span class=`{admin_css.table_sub} {admin_css.text_err}` role="status">{state.err}</span>
+                )}
+            </td>
+            <td>{view.accountCount(alloc, self.account_count)}</td>
+            <td class={css.table_actions}>
+                <form action={remove}>
+                    <kit.Button variant={.ghost} type={.submit} disabled={remove.pending}>
+                        {if (remove.pending) "Ungrouping…" else "Ungroup"}
+                    </kit.Button>
+                </form>
+            </td>
+        </tr>
+    );
+}
+
+const State = struct {
+    name: []const u8 = "",
+    removed: bool = false,
+    err: []const u8 = "",
+};
+
+pub fn renameGroup(a: *zx.server.Action, group: *zx.State(State)) void {
+    var next = group.get();
+    const name = std.mem.trim(u8, a.form(struct { name: []const u8 }).name, " \t\r\n");
+    if (name.len == 0) {
+        next.err = "Give the group a name, or use Ungroup.";
+    } else if (action.commit(&next, finance.accounts.renameGroup(next.name, name))) {
+        next.name = name;
+    }
+    group.set(next);
+}
+
+pub fn ungroup(_: *zx.server.Action, group: *zx.State(State)) void {
+    var next = group.get();
+    if (action.commit(&next, finance.accounts.renameGroup(next.name, ""))) next.removed = true;
+    group.set(next);
+}

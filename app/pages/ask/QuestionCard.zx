@@ -1,0 +1,59 @@
+const QuestionCard = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const ask = @import("../../ask.zig");
+const css = zx.style.css(@import("style.zig"));
+
+q: ask.Question,
+
+pub fn render(self: QuestionCard, allocator: zx.Allocator) zx.Component {
+    const q = self.q;
+    const has_answer = q.answer != null;
+    const is_seen = q.seen_at != null;
+    const item_class = if (has_answer and !is_seen) css.item ++ " " ++ css.item_new else css.item;
+    const badge_class = if (is_seen) css.badge ++ " " ++ css.badge_seen else css.badge ++ " " ++ css.badge_unseen;
+    const badge_text = if (is_seen) "Answered" else "New Answer!";
+    const asked_label = formatAsked(allocator, q.created_at);
+
+    return (
+        <article @allocator={allocator} class={item_class}>
+            {if (has_answer) (
+                <span class={badge_class}>{badge_text}</span>
+            )}
+            <p class={css.item_question}>{q.question}</p>
+            <p class={css.item_meta}>{asked_label}</p>
+            {if (q.answer) |answer| (
+                <div class={css.item_answer}>
+                    <p class={css.item_answer_label}>Answer:</p>
+                    <p class={css.item_answer_text}>{answer}</p>
+                </div>
+            )}
+        </article>
+    );
+}
+
+fn formatAsked(allocator: zx.Allocator, raw: []const u8) []const u8 {
+    const ts = std.fmt.parseInt(i64, raw, 10) catch
+        return allocator.print("Asked on {s}", .{raw}) catch raw;
+    if (ts < 0) return allocator.print("Asked at {d}", .{ts}) catch raw;
+
+    const epoch_secs = std.time.epoch.EpochSeconds{ .secs = @intCast(ts) };
+    const epoch_day = epoch_secs.getEpochDay();
+    const day_secs = epoch_secs.getDaySeconds();
+    const year_day = epoch_day.calculateYearDay();
+    const month_day = year_day.calculateMonthDay();
+
+    return allocator.print(
+        "Asked at {s} {d}, {d} {d:0>2}:{d:0>2}",
+        .{
+            month_names[month_day.month.numeric() - 1],
+            month_day.day_index + 1,
+            year_day.year,
+            day_secs.getHoursIntoDay(),
+            day_secs.getMinutesIntoHour(),
+        },
+    ) catch raw;
+}
+
+const month_names = [_][]const u8{ "Jan", "Feb", "Mar", "Apr", "May", "Jun", "Jul", "Aug", "Sep", "Oct", "Nov", "Dec" };

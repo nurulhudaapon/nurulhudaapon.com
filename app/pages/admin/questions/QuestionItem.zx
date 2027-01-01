@@ -1,0 +1,64 @@
+const QuestionItem = @This();
+
+const zx = @import("zx");
+const kit = @import("kit");
+const format = @import("../format.zig");
+const ask = @import("../../../ask.zig");
+const css = zx.style.css(@import("../style.zig"));
+
+q: ask.Question,
+now: i64,
+action: []const u8,
+
+pub fn render(self: QuestionItem, allocator: zx.Allocator) zx.Component {
+    const q = self.q;
+    const class: []const u8, const status: []const u8 = if (q.answer == null)
+        .{ "kit-badge is-primary", "Unanswered" }
+    else if (q.seen_at != null)
+        .{ "kit-badge is-ok", "Seen" }
+    else
+        .{ "kit-badge", "Answered, not seen yet" };
+
+    return (
+        <article @{allocator} class={css.item}>
+            <div class={css.item_head}>
+                <div class={css.item_body}>
+                    <p class={css.item_title}>{q.question}</p>
+                    <div class={css.meta}>
+                        <span>{format.ago(allocator, self.now, q.created_at)}</span>
+                        <span>Visitor {q.visitor_id}</span>
+                    </div>
+                </div>
+                <span class={class}>{status}</span>
+            </div>
+            {if (q.answer) |answer| (
+                <div>
+                    <p class={css.answer}>{answer}</p>
+                    <div class={css.actions}>
+                        <details class={css.disclosure}>
+                            <summary class="kit-btn">Edit answer</summary>
+                            <form method="post" action={self.action} class=`{css.disclosure_panel} kit-field`>
+                                <input type="hidden" name="id" value={q.id} />
+                                <textarea class="kit-textarea" name="answer" rows="4" required>{answer}</textarea>
+                                <div>
+                                    <kit.Button variant={.primary} type={.submit} name="action" value="answer">Save answer</kit.Button>
+                                </div>
+                            </form>
+                        </details>
+                        <form method="post" action={self.action} class={css.inline_form}>
+                            <input type="hidden" name="id" value={q.id} />
+                            <kit.Button variant={.ghost} danger={true} type={.submit} name="action" value="delete">Delete</kit.Button>
+                        </form>
+                    </div>
+                </div>
+            ) else (
+                <form method="post" action={self.action} class={css.actions}>
+                    <input type="hidden" name="id" value={q.id} />
+                    <textarea class="kit-textarea" name="answer" rows="2" placeholder="Write an answer…" required></textarea>
+                    <kit.Button variant={.primary} type={.submit} name="action" value="answer">Publish answer</kit.Button>
+                    <button class="kit-btn kit-btn-ghost kit-btn-danger" type="submit" name="action" value="delete" formnovalidate>Delete</button>
+                </form>
+            )}
+        </article>
+    );
+}

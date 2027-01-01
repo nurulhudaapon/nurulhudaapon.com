@@ -43,5 +43,5 @@ pub const options = zx.Route.Options{ .rendering = .request };
 
 const std = @import("std");
 const zx = @import("zx");
-const publishing = @import("../../../../../blog.zig").publishing;
-const store = @import("../../../../../blog.zig").store;
+const publishing = @import("../../../../../blog/publishing.zig");
+const store = @import("../../../../../blog/store.zig");

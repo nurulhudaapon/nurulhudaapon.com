@@ -7,7 +7,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.arena.print("/admin/finance/allocation?{s}", .{flag}));
+        return response.redirect(ctx, try ctx.arena.print("/admin/finance/allocation?{s}", .{flag}));
     }
 
     const targets = try finance.allocations.targets(ctx.arena);
@@ -26,30 +26,30 @@ pub fn Page(ctx: zx.Page) !zx.Component {
             <kit.FlashAlert flash={flash} />
 
             {if (data.allocations.len > 0) (
-                <section class="kit-card adm-card-gap">
+                <section class=`kit-card {admin_css.card_gap}`>
                     <div class="kit-card-head">
                         <span>Current vs target</span>
                     </div>
-                    <div class="adm-alloc-list adm-alloc-pad">
+                    <div class=`{css.alloc_list} {css.alloc_pad}`>
                         {for (data.allocations) |a| (
-                            <div class="adm-alloc-row">
-                                <div class="adm-alloc-meta">
+                            <div class={css.alloc_row}>
+                                <div class={css.alloc_meta}>
                                     <div>
-                                        <span class="adm-table-title">{a.name}</span>
+                                        <span class={admin_css.table_title}>{a.name}</span>
                                         <span class="kit-hint">{finance.format.money(ctx.arena, a.actual_value, "USD")}</span>
                                     </div>
                                 </div>
-                                <div class="adm-bars">
-                                    <div class="adm-bar">
-                                        <span class="adm-fill" style={shared.barWidth(ctx.arena, a.actual_pct)}></span>
+                                <div class={css.bars}>
+                                    <div class={admin_css.bar}>
+                                        <span class={admin_css.fill} style={view.barWidth(ctx.arena, a.actual_pct)}></span>
                                     </div>
                                     {if (a.target_pct > 0) (
-                                        <div class="adm-bar adm-bar-tgt">
-                                            <span class="adm-fill adm-fill-tgt" style={shared.barWidth(ctx.arena, a.target_pct)}></span>
+                                        <div class=`{admin_css.bar} {css.bar_tgt}`>
+                                            <span class=`{admin_css.fill} {css.fill_tgt}` style={view.barWidth(ctx.arena, a.target_pct)}></span>
                                         </div>
                                     )}
                                 </div>
-                                <div class="adm-pcts">
+                                <div class={css.pcts}>
                                     <span>{finance.format.pct(ctx.arena, a.actual_pct)}</span>
                                     {if (a.target_pct > 0) (
                                         <span class="kit-hint">of {finance.format.pct(ctx.arena, a.target_pct)}</span>
@@ -65,17 +65,17 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 <Invest {targets} actuals={data.allocations} raw={ctx.request.query.get("invest") orelse ""} />
             )}
 
-            <section class="kit-card adm-settings">
+            <section class=`kit-card {admin_css.settings}`>
                 <div class="kit-card-head">
                     <span>Targets</span>
                 </div>
                 {for (targets) |t| (
-                    <form method="post" action="/admin/finance/allocation" class="adm-settings-row">
+                    <form method="post" action="/admin/finance/allocation" class={admin_css.settings_row}>
                         <input type="hidden" name="id" value={t.id} />
                         <kit.Field label="Class">
                             <input class="kit-input" name="name" value={t.name} required />
                         </kit.Field>
-                        <div class="adm-inline-fields" style="align-items:flex-end">
+                        <div class={admin_css.inline_fields} style="align-items:flex-end">
                             <kit.Field label="Target %">
                                 <input class="kit-input" type="number" name="target_pct" min="0" max="100" step="0.1" value={t.target_pct} required />
                             </kit.Field>
@@ -88,7 +88,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                         </div>
                     </form>
                 )}
-                <form method="post" action="/admin/finance/allocation" class="adm-settings-row">
+                <form method="post" action="/admin/finance/allocation" class={admin_css.settings_row}>
                     <input type="hidden" name="id" value="0" />
                     <kit.Field label="New class">
                         <input class="kit-input" name="name" list="asset-classes" required placeholder="e.g. Equities" />
@@ -98,7 +98,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                             )}
                         </datalist>
                     </kit.Field>
-                    <div class="adm-inline-fields" style="align-items:flex-end">
+                    <div class={admin_css.inline_fields} style="align-items:flex-end">
                         <kit.Field label="Target %">
                             <input class="kit-input" type="number" name="target_pct" min="0" max="100" step="0.1" value="0" required />
                         </kit.Field>
@@ -124,28 +124,28 @@ fn Invest(allocator: zx.Allocator, props: InvestProps) !zx.Component {
     const amount = finance.invest.parseAmount(props.raw);
     const buys: []const finance.invest.Buy = if (amount) |usd| try finance.invest.split(allocator, props.actuals, props.targets, usd) else &.{};
     return (
-        <section @{allocator} class="kit-card adm-card-gap">
+        <section @{allocator} class=`kit-card {admin_css.card_gap}`>
             <div class="kit-card-head">
                 <span>What to buy</span>
                 <span class="kit-hint">Moves you toward your targets without selling</span>
             </div>
             <div class="kit-card-body">
-                <form method="get" action="/admin/finance/allocation" class="adm-inline-fields">
+                <form method="get" action="/admin/finance/allocation" class={admin_css.inline_fields}>
                     <input class="kit-input" name="invest" inputmode="decimal" placeholder="Amount in USD" aria-label="Amount to invest in USD" value={props.raw} required />
                     <kit.Button variant={.primary} type={.submit}>Split</kit.Button>
                 </form>
                 {if (amount == null and props.raw.len > 0) (
-                    <p class="kit-hint adm-buy-err" role="alert">Enter an amount above zero, like 1,000.</p>
+                    <p class=`kit-hint {css.buy_err}` role="alert">Enter an amount above zero, like 1,000.</p>
                 )}
                 {if (buys.len > 0) (
-                    <div class="adm-buys">
+                    <div class={css.buys}>
                         {for (buys) |b| (
-                            <div class="adm-acct">
+                            <div class={css.acct}>
                                 <div>
-                                    <span class="adm-table-title">{b.name}</span>
-                                    <span class="adm-table-sub">{finance.format.pct(allocator, b.before_pct)} → {finance.format.pct(allocator, b.after_pct)} · target {finance.format.pct(allocator, b.target_pct)}</span>
+                                    <span class={admin_css.table_title}>{b.name}</span>
+                                    <span class={admin_css.table_sub}>{finance.format.pct(allocator, b.before_pct)} → {finance.format.pct(allocator, b.after_pct)} · target {finance.format.pct(allocator, b.target_pct)}</span>
                                 </div>
-                                <div class="adm-acct-vals">
+                                <div class={css.acct_vals}>
                                     <span>{if (b.amount > 0) finance.format.money(allocator, b.amount, "USD") else "Nothing"}</span>
                                 </div>
                             </div>
@@ -166,12 +166,12 @@ fn handle(ctx: zx.Page) ![]const u8 {
     const fd = ctx.request.form();
     const action = fd.get("action") orelse return error.InvalidName;
     if (std.mem.eql(u8, action, "delete")) {
-        try finance.allocations.delete(try shared.formInt(fd, "id"));
+        try finance.allocations.delete(try view.formInt(fd, "id"));
         return "ok=deleted";
     }
     if (std.mem.eql(u8, action, "save")) {
         const pct = std.fmt.parseFloat(f64, fd.get("target_pct") orelse "") catch return error.InvalidPct;
-        try finance.allocations.save(ctx.arena, try shared.formInt(fd, "id"), fd.get("name") orelse "", pct, std.mem.trim(u8, fd.get("notes") orelse "", " \t\r\n"));
+        try finance.allocations.save(ctx.arena, try view.formInt(fd, "id"), fd.get("name") orelse "", pct, std.mem.trim(u8, fd.get("notes") orelse "", " \t\r\n"));
         return "ok=saved";
     }
     return error.InvalidName;
@@ -185,7 +185,9 @@ pub const options: zx.Page.Options = .{
 const std = @import("std");
 const zx = @import("zx");
 const kit = @import("kit");
-const ui = @import("../../ui.zx");
+const response = @import("../../response.zx");
 const finance = @import("../../../../finance.zig");
-const shared = @import("../view.zig");
-const Header = @import("../header.zx").Header;
+const view = @import("../view.zig");
+const Header = @import("../Header.zx");
+const css = zx.style.css(@import("../style.zig"));
+const admin_css = zx.style.css(@import("../../style.zig"));

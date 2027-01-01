@@ -1,0 +1,184 @@
+pub const PostList = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const web = zx.client.web;
+const git = @import("../../../blog/git.zig");
+const publishing = @import("../../../blog/publishing.zig");
+const posts = @import("../../../blog/posts.zig");
+const css = zx.style.css(@import("../style.zig"));
+
+rows: []const Row,
+drafts: []const []const u8,
+pending: []const []const u8,
+warning: []const u8,
+
+pub fn render(self: PostList, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const st = hooks.state(Sync, .{ .pending = self.pending });
+    const sync_action = hooks.action(sync, .{st}, .{ .on_settle = settled });
+    if (comptime zx.platform.role == .client) target = st;
+    const alloc = allocator;
+    const s = st.get();
+    const can_sync = s.pending.len > 0 and self.warning.len == 0;
+
+    return (
+        <div @allocator={alloc} class={css.page_fill}>
+            <div class={css.toolbar}>
+                <div class={css.toolbar_main}>
+                    <h1 class="kit-page-title">Posts</h1>
+                    <div class={css.page_actions}>
+                        <button type="button" class="kit-btn kit-btn-ghost" title="Sync to git" onclick={openSync}>
+                            <kit.Icon name={.refresh_cw} />
+                            {if (s.pending.len > 0) alloc.print("Sync {d}", .{s.pending.len}) catch "Sync" else "Synced"}
+                        </button>
+                        <kit.Button variant={.primary} href="/admin/posts/new"><kit.Icon name={.plus} /> New post</kit.Button>
+                    </div>
+                </div>
+                <p class="kit-page-sub">Markdown files in the blog's git repository. Publishing makes a post live here; syncing commits published posts and their images to git.</p>
+            </div>
+            <kit.FlashAlert flash={s.notice} />
+
+            <dialog id="sync-dialog" class={css.dialog} aria-labelledby="sync-title">
+                <form action={sync_action} class={css.dialog_body}>
+                    <h2 id="sync-title" class={css.dialog_title}>Sync to git</h2>
+                    {if (self.warning.len > 0) (
+                        <p class="kit-alert is-warn" role="note">{self.warning}</p>
+                    )}
+                    {if (s.pending.len == 0) (
+                        <p class="kit-page-sub">Everything is in sync.</p>
+                    ) else (
+                        <ul class={css.dialog_list}>
+                            {for (s.pending) |path| (
+                                <li><code>{path}</code></li>
+                            )}
+                        </ul>
+                    )}
+                    <kit.Field label="Commit message">
+                        <textarea class="kit-textarea" name="message" rows="3" required disabled={sync_action.pending}>Update blog</textarea>
+                    </kit.Field>
+                    <div class={css.dialog_actions}>
+                        <button type="button" class="kit-btn kit-btn-ghost" disabled={sync_action.pending} onclick={closeSync}>Cancel</button>
+                        <kit.Button variant={.primary} type={.submit} disabled={sync_action.pending or !can_sync}>
+                            {if (sync_action.pending) "Syncing…" else "Commit and sync"}
+                        </kit.Button>
+                    </div>
+                </form>
+            </dialog>
+
+            <div class=`kit-card {css.scroll}`>
+                <table class="kit-table">
+                    <thead>
+                        <tr>
+                            <th>Title</th>
+                            <th>Status</th>
+                            <th class={css.hide_sm}>Published</th>
+                            <th class={css.hide_sm}>Read time</th>
+                        </tr>
+                    </thead>
+                    <tbody>
+                        {for (self.drafts) |slug| (
+                            <tr>
+                                <td>
+                                    <a class={css.table_title} href=`/admin/posts/{slug}`>{slug}</a>
+                                    <span class={css.table_sub}>Not published yet</span>
+                                </td>
+                                <td><kit.Badge variant={.primary}>Draft</kit.Badge></td>
+                                <td class={css.hide_sm}>-</td>
+                                <td class={css.hide_sm}>-</td>
+                            </tr>
+                        )}
+                        {for (self.rows) |p| (
+                            <tr>
+                                <td>
+                                    <a class={css.table_title} href=`/admin/posts/{p.slug}`>{p.title}</a>
+                                    <span class={css.table_sub}>{p.path}</span>
+                                </td>
+                                <td>
+                                    <span class={if (p.draft) "kit-badge" else "kit-badge is-ok"}>{if (p.draft) "Draft" else "Published"}</span>
+                                    {if (contains(s.pending, p.path)) (
+                                        <span class="kit-badge is-primary" title="Published here, not committed to git yet">Unsynced</span>
+                                    )}
+                                </td>
+                                <td class={css.hide_sm}>{if (p.date.len > 0) p.date else "-"}</td>
+                                <td class={css.hide_sm}>{alloc.print("{d} min", .{p.minutes}) catch ""}</td>
+                            </tr>
+                        )}
+                    </tbody>
+                </table>
+            </div>
+        </div>
+    );
+}
+
+pub const Row = struct {
+    slug: []const u8,
+    title: []const u8,
+    path: []const u8,
+    draft: bool,
+    date: []const u8,
+    minutes: u32,
+};
+
+/// Repository paths published here but not committed yet; a sync sets it back.
+const Sync = struct {
+    pending: []const []const u8 = &.{},
+    notice: ?kit.Flash = null,
+};
+
+fn contains(paths: []const []const u8, path: []const u8) bool {
+    for (paths) |p| if (std.mem.eql(u8, p, path)) return true;
+    return false;
+}
+
+pub fn sync(a: *zx.server.Action, st: *zx.State(Sync)) void {
+    var next = st.get();
+    next.notice = commit(a, &next) catch |err| blk: {
+        std.log.err("posts: sync failed: {any}", .{err});
+        break :blk .{ .kind = .err, .text = switch (err) {
+            error.MissingSecrets => "Set GIT_USERNAME and GIT_PASSWORD in .env to sync.",
+            error.MissingMessage => "Write a commit message.",
+            else => "Couldn't sync. Check the server logs.",
+        } };
+    };
+    st.set(next);
+}
+
+fn commit(a: *zx.server.Action, next: *Sync) !kit.Flash {
+    const synced = try publishing.sync(a.arena, a.io, a.request.form().get("message") orelse "");
+    next.pending = &.{};
+    if (synced.posts == 0) return .{ .kind = .ok, .text = "Everything is in sync." };
+    return .{ .kind = .ok, .text = try a.arena.print("Committed {d} post(s) and {d} image(s) to git.", .{ synced.posts, synced.images }) };
+}
+
+// Browser-only: the dialog and the state the action settles into.
+var target: ?*zx.State(Sync) = null;
+
+fn dialog() ?web.HtmlDialogElement {
+    const doc = web.document();
+    defer doc.deinit();
+    const el = doc.getElementById("sync-dialog") orelse return null;
+    return el.as(web.HtmlDialogElement);
+}
+
+fn openSync() void {
+    const d = dialog() orelse return;
+    defer d.deinit();
+    d.showModal();
+}
+
+fn closeSync() void {
+    const d = dialog() orelse return;
+    defer d.deinit();
+    d.close(null);
+}
+
+fn settled(outcome: zx.ActionHandle.Outcome) void {
+    if (comptime zx.platform.role != .client) return;
+    const st = target orelse return;
+    const ok = outcome == .ok and if (st.get().notice) |n| n.kind == .ok else true;
+    if (!ok) return;
+    const d = dialog() orelse return;
+    defer d.deinit();
+    d.close(null);
+}

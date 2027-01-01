@@ -1,6 +1,6 @@
 pub fn Page(ctx: zx.Page) !zx.Component {
     const alloc = ctx.arena;
-    const snippet_html = (try highlight.html(alloc, "zx", ziex_snippet)).?;
+    const snippet_html = try lang.Highlight.html(alloc, ziex_snippet, .{ .class_prefix = "hl-" });
 
     // Without GitHub data, hide everything derived from it rather than failing the page.
     const repos = github.Client.init(alloc, ctx.io).pinned() catch |err| blk: {
@@ -19,115 +19,115 @@ pub fn Page(ctx: zx.Page) !zx.Component {
     }
 
     return (
-        <main @allocator={alloc} class="dev" id="top">
-            <components.Nav />
+        <main @allocator={alloc} class={css.main} id="top">
+            <Nav />
 
-            <section class="hero">
-                <p class="eyebrow">Nurul Huda (Apon)</p>
-                <h1 class="hero-title">Building fast, simple software for the modern web.</h1>
-                <p class="hero-sub">
+            <section class={css.hero}>
+                <p class={css.eyebrow}>Nurul Huda (Apon)</p>
+                <h1 class={css.hero_title}>Building fast, simple software for the modern web.</h1>
+                <p class={css.hero_sub}>
                     Engineer crafting developer tooling, web infrastructure, and open source. Software that's lean, quick, and built to last.
                 </p>
-                <div class="hero-actions">
+                <div class={css.hero_actions}>
                     {if (has_repos) (
-                        <a class="btn btn-primary" href="#projects">
+                        <a class=`{css.btn} {css.btn_primary}` href="#projects">
                             Explore projects
                             <icons.ArrowRight />
                         </a>
                     )}
-                    <a class="btn btn-ghost" href={components.github_url} target="_blank" rel="noopener">
-                        <icons.GitHub/>
+                    <a class=`{css.btn} {css.btn_ghost}` href={Footer.github_url} target="_blank" rel="noopener">
+                        <icons.GitHub />
                         nurulhudaapon
                     </a>
                 </div>
 
                 {if (has_repos and false) (
-                    <dl class="metrics">
-                        <div class="metric">
+                    <dl class={css.metrics}>
+                        <div class={css.metric}>
                             <dt>GitHub stars</dt>
-                            <dd class="metric-num"><TotalStat @client metric={.stars} value={stars} /></dd>
+                            <dd class={css.metric_num}><TotalStat @client metric={.stars} value={stars} /></dd>
                         </div>
-                        <div class="metric">
+                        <div class={css.metric}>
                             <dt>Forks</dt>
-                            <dd class="metric-num"><TotalStat @client metric={.forks} value={forks} /></dd>
+                            <dd class={css.metric_num}><TotalStat @client metric={.forks} value={forks} /></dd>
                         </div>
-                        <div class="metric">
+                        <div class={css.metric}>
                             <dt>Projects</dt>
-                            <dd class="metric-num">{repos.len}</dd>
+                            <dd class={css.metric_num}>{repos.len}</dd>
                         </div>
                     </dl>
                 )}
             </section>
 
-            <section class="spotlight" aria-labelledby="spotlight-title">
-                <div class="spotlight-copy">
-                    <p class="eyebrow">Featured · Framework</p>
-                    <h2 class="spotlight-title" id="spotlight-title">
-                        <a class="stretched" href="https://github.com/ziex-dev/ziex" target="_blank" rel="noopener">Ziex</a>
+            <section class={css.spotlight} aria-labelledby="spotlight-title">
+                <div class={css.spotlight_copy}>
+                    <p class={css.eyebrow}>Featured · Framework</p>
+                    <h2 class={css.spotlight_title} id="spotlight-title">
+                        <a class={css.stretched} href="https://github.com/ziex-dev/ziex" target="_blank" rel="noopener">Ziex</a>
                     </h2>
-                    <p class="spotlight-desc">
+                    <p class={css.spotlight_desc}>
                         Full-stack web framework for Zig. Write HTML right inside Zig, just like JSX, and ship server-rendered pages with WebAssembly islands.
                     </p>
-                    <ul class="spotlight-points">
+                    <ul class={css.spotlight_points}>
                         <li>JSX-style markup, type-checked by Zig</li>
                         <li>Server rendering with client-side WASM components</li>
                         <li>Deploys to Cloudflare, Vercel, Node and more</li>
                     </ul>
-                    <div class="spotlight-foot">
+                    <div class={css.spotlight_foot}>
                         {if (has_featured) (<RepoStats @client repo={repos[0].full_name} stars={repos[0].stargazers_count} forks={repos[0].forks_count} />)}
-                        <a class="chip-link" href="https://ziex.dev" target="_blank" rel="noopener">
+                        <a class={css.chip_link} href="https://ziex.dev" target="_blank" rel="noopener">
                             ziex.dev
                             <icons.ArrowUpRight />
                         </a>
                     </div>
                 </div>
-                <figure class="code" aria-label="A Ziex page component">
-                    <div class="code-bar" aria-hidden="true">
-                        <code class="code-file">app/pages/page.zx</code>
+                <figure class={css.code} aria-label="A Ziex page component">
+                    <div class={css.code_bar} aria-hidden="true">
+                        <code class={css.code_file}>app/pages/page.zx</code>
                     </div>
                     <pre><code class="hl" @escaping={.none}>{snippet_html}</code></pre>
                 </figure>
             </section>
 
             {if (has_repos) (
-                <section class="oss" id="projects" aria-labelledby="projects-title">
-                    <div class="oss-head">
+                <section class={css.oss} id="projects" aria-labelledby="projects-title">
+                    <div class={css.oss_head}>
                         <div>
-                            <p class="eyebrow">Open source</p>
-                            <h2 class="section-title" id="projects-title">Tools built in the open</h2>
+                            <p class={css.eyebrow}>Open source</p>
+                            <h2 class={css.section_title} id="projects-title">Tools built in the open</h2>
                         </div>
-                        <a class="see-all" href={repos_url} target="_blank" rel="noopener">
+                        <a class={css.see_all} href={repos_url} target="_blank" rel="noopener">
                             All repositories
                             <icons.ArrowUpRight />
                         </a>
                     </div>
 
-                    <fieldset class="filters">
-                        <legend class="sr-only">Filter projects</legend>
+                    <fieldset class={css.filters}>
+                        <legend class={css.sr_only}>Filter projects</legend>
                         {for (filters) |f| (
-                            <span class="filter">
+                            <span class={css.filter}>
                                 <input type="radio" name="language" id={f.id} checked={f.language.len == 0} />
                                 <label for={f.id}>
                                     {if (f.language.len == 0) "All" else f.language}
-                                    <span class="filter-count">{countLanguage(projects, f.language)}</span>
+                                    <span class={css.filter_count}>{countLanguage(projects, f.language)}</span>
                                 </label>
                             </span>
                         )}
                     </fieldset>
 
-                    <ul class="grid" role="list">
+                    <ul class={css.grid} role="list">
                         {for (projects) |p| (
-                            <li class="card" data-lang={p.language orelse ""}>
-                                <h3 class="card-title">
-                                    <a class="stretched" href={p.html_url} target="_blank" rel="noopener">{p.name}</a>
+                            <li class={css.card} data-lang={p.language orelse ""}>
+                                <h3 class={css.card_title}>
+                                    <a class={css.stretched} href={p.html_url} target="_blank" rel="noopener">{p.name}</a>
                                 </h3>
-                                <p class="card-desc">{p.description orelse ""}</p>
-                                <div class="card-foot">
-                                    {if (p.language) |language| (<span class="lang" data-lang={language}>{language}</span>)}
+                                <p class={css.card_desc}>{p.description orelse ""}</p>
+                                <div class={css.card_foot}>
+                                    {if (p.language) |language| (<span class={css.lang} data-lang={language}>{language}</span>)}
                                     <RepoStats @client repo={p.full_name} stars={p.stargazers_count} forks={p.forks_count} />
                                     {if (homepage(p)) |url| (
-                                        <a class="card-home" href={url} target="_blank" rel="noopener" aria-label={p.name}>
-                                            <icons.ArrowUpRight/>
+                                        <a class={css.card_home} href={url} target="_blank" rel="noopener" aria-label={p.name}>
+                                            <icons.ArrowUpRight />
                                         </a>
                                     )}
                                 </div>
@@ -137,14 +137,14 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 </section>
             )}
 
-            <section class="built" aria-labelledby="built-title">
-                <h2 class="section-title section-title-sm" id="built-title">Built with Ziex</h2>
-                <ul class="built-list" role="list">
+            <section class={css.built} aria-labelledby="built-title">
+                <h2 class=`{css.section_title} {css.section_title_sm}` id="built-title">Built with Ziex</h2>
+                <ul class={css.built_list} role="list">
                     {for (built_with_ziex) |link| (
                         <li>
                             <a href={link.href} target="_blank" rel="noopener">
-                                <span class="built-name">{link.name}</span>
-                                <span class="built-note">{link.note}</span>
+                                <span class={css.built_name}>{link.name}</span>
+                                <span class={css.built_note}>{link.note}</span>
                                 <icons.ArrowUpRight />
                             </a>
                         </li>
@@ -152,18 +152,18 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 </ul>
             </section>
 
-            <section class="cta">
+            <section class={css.cta}>
                 <div>
-                    <h2 class="cta-title">Have something to build?</h2>
-                    <p class="cta-sub">Book a call or drop a line. Happy to talk Zig, web infrastructure, or your next project.</p>
+                    <h2 class={css.cta_title}>Have something to build?</h2>
+                    <p class={css.cta_sub}>Book a call or drop a line. Happy to talk Zig, web infrastructure, or your next project.</p>
                 </div>
-                <div class="cta-actions">
-                    <a class="btn btn-primary" href={schedule_url} target="_blank" rel="noopener">Book a call</a>
-                    <a class="btn btn-ghost" href="mailto:me@nurulhudaapon.com">Email me</a>
+                <div class={css.cta_actions}>
+                    <a class=`{css.btn} {css.btn_primary}` href={schedule_url} target="_blank" rel="noopener">Book a call</a>
+                    <a class=`{css.btn} {css.btn_ghost}` href="mailto:me@nurulhudaapon.com">Email me</a>
                 </div>
             </section>
 
-            <components.Footer />
+            <Footer />
         </main>
     );
 }
@@ -199,19 +199,20 @@ const built_with_ziex = [_]struct { name: []const u8, href: []const u8, note: []
 // A different document from the public pages, so links between them load in full.
 pub const options: zx.Page.Options = .{ .navigation = .native };
 
-const repos_url = components.github_url ++ "?tab=repositories";
+const repos_url = Footer.github_url ++ "?tab=repositories";
 const schedule_url = site.url ++ "/schedule";
 
 const ziex_snippet = @embedFile("ziex_snippet.zx");
 
-pub const RepoStats = live.RepoStats;
-pub const TotalStat = live.TotalStat;
-const live = @import("live.zx");
-const icons = components.icons;
-const components = @import("components.zx");
+const RepoStats = @import("RepoStats.zx");
+const TotalStat = @import("TotalStat.zx");
+const Nav = @import("Nav.zx");
+const Footer = @import("Footer.zx");
+const icons = @import("icons.zx");
 const site = @import("../../site.zig");
 const github = @import("../../github.zig");
-const highlight = @import("highlight");
+const lang = @import("lang");
 
 const zx = @import("zx");
 const std = @import("std");
+const css = zx.style.css(@import("style.zig"));

@@ -1,0 +1,119 @@
+pub const NetWorthGlance = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const timer = @import("../timer.zig");
+const finance = @import("../../../finance.zig");
+const css = zx.style.css(@import("style.zig"));
+const admin_css = zx.style.css(@import("../style.zig"));
+
+// Off on the portfolio itself: the sub line shows the BDT figure instead.
+link: bool,
+
+pub fn render(self: NetWorthGlance, allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks) zx.Component {
+    const peek = hooks.state(Peek, .{});
+    autohide.target = peek;
+    autohide.io = io;
+    const load = hooks.action(loadNetWorth, .{peek}, .{ .on_settle = autohide.schedule });
+    const alloc = allocator;
+    const state = peek.get();
+    const has_amount = state.amount.len > 0;
+    const shown = state.visible and has_amount;
+
+    return (
+        <div @allocator={alloc} class={admin_css.glance}>
+            <div class={css.glance_label_row}>
+                <span class={admin_css.glance_label}>Net worth</span>
+                {if (state.visible) (
+                    <button
+                        type="button"
+                        class={css.glance_peek}
+                        onclick={hooks.bind(hide, .{peek})}
+                        title="Hide balance"
+                        aria-label="Hide balance"
+                        aria-pressed="true"
+                    >
+                        <kit.Icon name={.eye_off} />
+                    </button>
+                ) else (
+                    <form action={load} class={admin_css.inline_form}>
+                        <button
+                            type="submit"
+                            class={css.glance_peek}
+                            disabled={load.pending}
+                            title="Show balance for a few seconds"
+                            aria-label="Show balance for a few seconds"
+                            aria-pressed="false"
+                        >
+                            {if (load.pending) (<kit.Icon name={.refresh_cw} />) else (<kit.Icon name={.eye} />)}
+                        </button>
+                    </form>
+                )}
+            </div>
+            <span class={if (state.visible) admin_css.glance_value else admin_css.glance_value ++ " " ++ css.glance_value_masked}>
+                {if (shown) state.amount else "••••••"}
+            </span>
+            {if (self.link) (
+                <a class={admin_css.glance_sub} href="/admin/finance">
+                    {if (has_amount) (
+                        <span>{state.account_count} accounts · Open portfolio</span>
+                    ) else (
+                        <span>Open portfolio</span>
+                    )}
+                </a>
+            ) else (
+                <span class={admin_css.glance_sub}>
+                    {if (shown) state.amount_bdt else "BDT ••••••"}
+                </span>
+            )}
+        </div>
+    );
+}
+
+const Peek = struct {
+    amount: []const u8 = "",
+    amount_bdt: []const u8 = "",
+    account_count: usize = 0,
+    visible: bool = false,
+};
+
+pub fn loadNetWorth(a: *zx.server.Action, peek: *zx.State(Peek)) void {
+    const arena = a.arena;
+    const summary = finance.portfolio.summary(arena) catch return peek.set(.{});
+    peek.set(.{
+        .amount = finance.format.money(arena, summary.net_worth, "USD"),
+        .amount_bdt = arena.print("{s} · 1 USD = {s}", .{
+            finance.format.money(arena, summary.net_worth_bdt, "BDT"),
+            finance.format.money(arena, summary.usd_bdt_rate, "BDT"),
+        }) catch "",
+        .account_count = summary.account_count,
+        .visible = true,
+    });
+}
+
+fn hide(peek: *zx.State(Peek)) void {
+    var next = peek.get();
+    next.visible = false;
+    peek.set(next);
+}
+
+// Each reveal restarts the timer that hides the amount.
+const autohide = struct {
+    var target: ?*zx.State(Peek) = null;
+    var io: ?std.Io = null;
+    const delayed = timer.Delayed(4000, run);
+
+    fn schedule(outcome: zx.ActionHandle.Outcome) void {
+        if (comptime zx.platform.role != .client) return;
+        if (outcome == .ok) delayed.start(io orelse return);
+    }
+
+    fn run() void {
+        const peek = target orelse return;
+        var next = peek.get();
+        if (!next.visible) return;
+        next.visible = false;
+        peek.set(next);
+    }
+};

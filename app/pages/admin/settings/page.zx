@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.Page, _: void, owner: ?Auth.Account) !zx.Component {
+pub fn Page(ctx: zx.Page, _: void, owner: ?zx.Auth.Account) !zx.Component {
     if (ctx.request.method == .POST) {
         const flag = save(ctx) catch |err| switch (err) {
             error.InvalidUrl => "err=bad_url",
@@ -8,7 +8,7 @@ pub fn Page(ctx: zx.Page, _: void, owner: ?Auth.Account) !zx.Component {
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.arena.print("/admin/settings?{s}", .{flag}));
+        return response.redirect(ctx, try ctx.arena.print("/admin/settings?{s}", .{flag}));
     }
 
     const caldav = credentials.CaldavForm.load(ctx.arena);
@@ -18,7 +18,7 @@ pub fn Page(ctx: zx.Page, _: void, owner: ?Auth.Account) !zx.Component {
     const mcp_ttl_days = try ctx.arena.print("{d}", .{credentials.mcpTokenTtlDays(ctx.arena)});
     const auth = try adapter.of(ctx);
     const keys = try passkeyRows(ctx.arena, if (owner) |o| try auth.passkeys(ctx.arena, o) else &.{});
-    const links: ?kit.auth.passkeys.Links = if (owner != null) try .of(auth, ctx.arena) else null;
+    const links: ?kit.auth.Passkeys.Links = if (owner != null) try .of(auth, ctx.arena) else null;
     const flash = kit.Flash.fromQuery(ctx.request.query, &messages);
 
     return (
@@ -27,43 +27,43 @@ pub fn Page(ctx: zx.Page, _: void, owner: ?Auth.Account) !zx.Component {
             <kit.FlashAlert flash={flash} />
 
             {if (links) |l| (
-                <section class="kit-card adm-settings" style="margin-bottom:1rem">
-                    <div class="adm-settings-row">
+                <section class=`kit-card {css.settings}` style="margin-bottom:1rem">
+                    <div class={css.settings_row}>
                         <div>
                             <p class="kit-label">Passkeys</p>
                             <p class="kit-hint">Sign in with Touch ID, Face ID, Windows Hello or a security key instead of GitHub. Each passkey stays tied to the GitHub account that added it, and stops working if that account is removed from the allowed list.</p>
                         </div>
-                        <div class="adm-stack-fields"><kit.auth.Passkeys {keys} links={l} /></div>
+                        <div class={css.stack_fields}><kit.auth.Passkeys {keys} links={l} /></div>
                     </div>
                 </section>
             )}
 
-            <form method="post" action="/admin/settings" class="kit-card adm-settings" style="margin-bottom:1rem">
-                <div class="adm-settings-row">
+            <form method="post" action="/admin/settings" class=`kit-card {css.settings}` style="margin-bottom:1rem">
+                <div class={css.settings_row}>
                     <div>
                         <p class="kit-label">IBKR Flex</p>
                         <p class="kit-hint">Read-only Flex Web Service. Activity Flex Query must include Open Positions, Equity Summary, and Cash Report (XML, all sub-accounts) in Client Portal → Reporting → Flex Queries. Without Cash Report / Equity Summary, brokerage cash stays at 0.</p>
                     </div>
-                    <div class="adm-stack-fields">
+                    <div class={css.stack_fields}>
                         <kit.Field label="Access token">
                             <input class="kit-input" id="ibkr_flex_token" type="password" name="ibkr_flex_token" autocomplete="off" placeholder={if (ibkr.token_set) "•••••••• (saved - leave blank to keep)" else "Flex Web Service token"} />
                         </kit.Field>
                         <kit.Field label="Query ID">
                             <input class="kit-input" id="ibkr_flex_query_id" name="ibkr_flex_query_id" value={ibkr.query_id} placeholder="e.g. 123456" />
                         </kit.Field>
-                        <label class="adm-check">
+                        <label class={css.check}>
                             <input type="checkbox" name="clear_ibkr_token" value="on" />
                             <span>Clear saved IBKR token</span>
                         </label>
                     </div>
                 </div>
 
-                <div class="adm-settings-row">
+                <div class={css.settings_row}>
                     <div>
                         <p class="kit-label">CalDAV (iCloud)</p>
                         <p class="kit-hint">Used by /schedule for busy times and booking invites.</p>
                     </div>
-                    <div class="adm-stack-fields">
+                    <div class={css.stack_fields}>
                         <kit.Field label="Apple ID / username">
                             <input class="kit-input" id="caldav_username" name="caldav_username" value={caldav.username} autocomplete="username" />
                         </kit.Field>
@@ -79,49 +79,49 @@ pub fn Page(ctx: zx.Page, _: void, owner: ?Auth.Account) !zx.Component {
                         <kit.Field label="Default meeting link">
                             <input class="kit-input" id="caldav_meeting_url" type="url" name="caldav_meeting_url" value={caldav.meeting_url} placeholder="https://meet.google.com/…" />
                         </kit.Field>
-                        <label class="adm-check">
+                        <label class={css.check}>
                             <input type="checkbox" name="clear_caldav_password" value="on" />
                             <span>Clear saved CalDAV password</span>
                         </label>
                     </div>
                 </div>
 
-                <div class="adm-settings-row">
+                <div class={css.settings_row}>
                     <div>
                         <p class="kit-label">GitHub</p>
                         <p class="kit-hint">Optional. Raises API rate limits for /dev pinned repos.</p>
                     </div>
-                    <div class="adm-stack-fields">
+                    <div class={css.stack_fields}>
                         <kit.Field label="Personal access token">
                             <input class="kit-input" id="github_token" type="password" name="github_token" autocomplete="off" placeholder={if (github_set) "•••••••• (saved - leave blank to keep)" else "ghp_…"} />
                         </kit.Field>
-                        <label class="adm-check">
+                        <label class={css.check}>
                             <input type="checkbox" name="clear_github_token" value="on" />
                             <span>Clear saved GitHub token</span>
                         </label>
                     </div>
                 </div>
 
-                <div class="adm-settings-row">
+                <div class={css.settings_row}>
                     <div>
                         <p class="kit-label">MCP</p>
                         <p class="kit-hint">Enables MCP. Clearing the secret disables <code>/mcp</code> (including previously approved client tokens). Clients OAuth through <a href="/admin/mcp">MCP consent</a> (Zero Trust).</p>
                     </div>
-                    <div class="adm-stack-fields">
+                    <div class={css.stack_fields}>
                         <kit.Field label="Enablement secret">
                             <input class="kit-input" id="mcp_token" type="password" name="mcp_token" autocomplete="off" placeholder={if (mcp_set) "•••••••• (saved - leave blank to keep)" else "mcp_…"} />
                         </kit.Field>
                         <kit.Field label="Access token lifetime (days)">
                             <input class="kit-input" id="mcp_token_ttl_days" type="number" name="mcp_token_ttl_days" min="1" max="365" step="1" value={mcp_ttl_days} />
                         </kit.Field>
-                        <label class="adm-check">
+                        <label class={css.check}>
                             <input type="checkbox" name="clear_mcp_token" value="on" />
                             <span>Disable MCP (clear secret)</span>
                         </label>
                     </div>
                 </div>
 
-                <div class="adm-settings-foot">
+                <div class={css.settings_foot}>
                     <kit.Button variant={.ghost} href="/admin/settings">Discard</kit.Button>
                     <kit.Button variant={.primary} type={.submit} name="action" value="save">Save credentials</kit.Button>
                 </div>
@@ -138,8 +138,8 @@ const messages = [_]kit.Flash.Message{
     .{ "failed", "Something went wrong. Check the server logs." },
 } ++ kit.auth.account_messages[0..].*;
 
-fn passkeyRows(arena: std.mem.Allocator, keys: []const Auth.Passkey) ![]const kit.auth.passkeys.Key {
-    const rows = try arena.alloc(kit.auth.passkeys.Key, keys.len);
+fn passkeyRows(arena: std.mem.Allocator, keys: []const zx.Auth.Passkey) ![]const kit.auth.Passkeys.Key {
+    const rows = try arena.alloc(kit.auth.Passkeys.Key, keys.len);
     for (rows, keys) |*row, k| row.* = .{
         .id = k.id,
         .name = k.name,
@@ -193,8 +193,8 @@ pub const options: zx.Page.Options = .{
 const std = @import("std");
 const zx = @import("zx");
 const kit = @import("kit");
-const ui = @import("../ui.zx");
+const response = @import("../response.zx");
 const credentials = @import("../../../db/credentials.zig");
 const format = @import("../format.zig");
 const adapter = @import("../../../auth/adapter.zig");
-const Auth = zx.Auth;
+const css = zx.style.css(@import("../style.zig"));

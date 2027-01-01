@@ -3,20 +3,20 @@ pub fn Page(ctx: zx.Page) !zx.Component {
     ctx.store.set("description", "Anonymously ask me anything. I'll answer on social media or when you revisit this page.");
     const visitor_id = visitorId(ctx);
     // List before marking seen so this visit still shows the "New Answer!" badge.
-    const questions = try db.forVisitor(ctx.arena, visitor_id);
-    try db.markSeen(visitor_id);
+    const questions = try ask.forVisitor(ctx.arena, visitor_id);
+    try ask.markSeen(visitor_id);
     const proof = spam.proof(visitor_id, std.Io.Timestamp.now(ctx.io, .real).toSeconds());
 
     return (
-        <main @allocator={ctx.arena} class="page-inner page-ask">
-            <div class="page-inner-content">
-                <div class="page-nav">
+        <main @allocator={ctx.arena} class={site_css.page_inner}>
+            <div class={site_css.page_inner_content}>
+                <div class={site_css.page_nav}>
                     <Navbar path={ctx.request.pathname} />
                 </div>
 
-                <div class="ask-content">
-                    <h1 class="ask-title">Ask Me Anything</h1>
-                    <p class="ask-intro">
+                <div class={css.content}>
+                    <h1 class={css.title}>Ask Me Anything</h1>
+                    <p class={css.intro}>
                         Anonymously ask me anything. I'll answer it in my social media or you can find the answer by revisiting this page.
                     </p>
 
@@ -28,11 +28,11 @@ pub fn Page(ctx: zx.Page) !zx.Component {
 }
 
 fn visitorId(ctx: zx.Page) []const u8 {
-    if (form.visitorCookie(ctx.request)) |id| return id;
+    if (AskForm.visitorCookie(ctx.request)) |id| return id;
     const seed: u64 = @intCast(@divTrunc(std.Io.Timestamp.now(ctx.io, .awake).nanoseconds, 1000));
     var prng = std.Random.DefaultPrng.init(seed);
     const id = ctx.arena.print("{x}", .{prng.random().int(u64)}) catch "anon";
-    ctx.response.cookies.set(form.visitor_cookie, id, .{
+    ctx.response.cookies.set(AskForm.visitor_cookie, id, .{
         .path = "/",
         .max_age = .fromSeconds(60 * 60 * 24 * 365),
         .http_only = true,
@@ -46,11 +46,12 @@ pub const options: zx.Page.Options = .{
     .rendering = .request,
 };
 
-const Navbar = @import("../component.zx").Navbar;
-pub const AskForm = form.AskForm;
-const form = @import("form.zx");
-const db = @import("../../ask.zig");
+const Navbar = @import("../Navbar.zx");
+pub const AskForm = @import("AskForm.zx");
+const ask = @import("../../ask.zig");
 const spam = @import("../../spam.zig");
 
 const zx = @import("zx");
 const std = @import("std");
+const css = zx.style.css(@import("style.zig"));
+const site_css = zx.style.css(@import("../style.zig"));

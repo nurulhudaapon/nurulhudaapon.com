@@ -1,0 +1,31 @@
+// Pair with `lead` on the left so the tabs stay aligned whether or
+// not a refresh control is present.
+const FinanceNav = @This();
+
+const zx = @import("zx");
+const Navbar = @import("../../Navbar.zx");
+const css = zx.style.css(@import("style.zig"));
+
+current: Page,
+
+pub fn render(self: FinanceNav, allocator: zx.Allocator) zx.Component {
+    const Item = struct { page: Page, href: []const u8, label: []const u8 };
+    const items = [_]Item{
+        .{ .page = .portfolio, .href = "/admin/finance", .label = "Portfolio" },
+        .{ .page = .accounts, .href = "/admin/finance/accounts", .label = "Accounts" },
+        .{ .page = .allocation, .href = "/admin/finance/allocation", .label = "Allocation" },
+    };
+    return (
+        <div @{allocator} class={css.nav_group} role="navigation" aria-label="Finance">
+            {for (items) |item| (
+                <a
+                    class="kit-btn kit-btn-ghost"
+                    href={item.href}
+                    aria-current={Navbar.current(item.page == self.current)}
+                >{item.label}</a>
+            )}
+        </div>
+    );
+}
+
+pub const Page = enum { portfolio, accounts, allocation, zakat, rates };

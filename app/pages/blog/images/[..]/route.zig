@@ -22,4 +22,4 @@ pub const options = zx.Route.Options{ .rendering = .request };
 
 const zx = @import("zx");
 const std = @import("std");
-const store = @import("../../../../blog.zig").store;
+const store = @import("../../../../blog/store.zig");

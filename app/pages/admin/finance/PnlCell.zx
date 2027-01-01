@@ -1,0 +1,32 @@
+const PnlCell = @This();
+
+const zx = @import("zx");
+const finance = @import("../../../finance.zig");
+const view = @import("view.zig");
+const css = zx.style.css(@import("style.zig"));
+const admin_css = zx.style.css(@import("../style.zig"));
+
+holding: finance.holdings.Holding,
+
+pub fn render(self: PnlCell, allocator: zx.Allocator) zx.Component {
+    const h = self.holding;
+    const pct = pnlPct(allocator, h);
+    return (
+        <td @allocator={allocator} class={pnlClass(allocator, h.unrealized_pnl_base)}>
+            {if (h.unrealized_pnl_base) |pnl| view.signedMoney(allocator, pnl, "USD") else "-"}
+            {if (pct.len > 0) (
+                <span class={css.pnl_pct}>{pct}</span>
+            )}
+        </td>
+    );
+}
+
+fn pnlPct(arena: zx.Allocator, h: finance.holdings.Holding) []const u8 {
+    return view.signedPct(arena, view.gainPct(h) orelse return "");
+}
+
+fn pnlClass(arena: zx.Allocator, pnl: ?f64) []const u8 {
+    const base = admin_css.hide_sm ++ " " ++ css.nowrap;
+    const tone = view.toneClass(pnl);
+    return if (tone.len == 0) base else arena.print("{s} {s}", .{ base, tone }) catch base;
+}

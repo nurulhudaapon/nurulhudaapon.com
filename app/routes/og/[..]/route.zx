@@ -13,19 +13,19 @@ pub fn GET(ctx: zx.Route) !void {
 
     registerFonts();
 
-    var props = try propsFor(ctx.arena, ctx.io, name);
+    var card = try cardFor(ctx.arena, ctx.io, name);
     if (try queryText(ctx, "title")) |title| {
-        props.title = title;
-        props.title_lines = try wrapText(ctx.arena, title, maxChars(props.title_size));
+        card.title = title;
+        card.title_lines = try wrapText(ctx.arena, title, maxChars(card.title_size));
     }
     if (try queryText(ctx, "subtitle")) |subtitle| {
-        props.subtitle = if (subtitle.len == 0) &.{} else try ctx.arena.dupe([]const u8, &.{subtitle});
+        card.subtitle = if (subtitle.len == 0) &.{} else try ctx.arena.dupe([]const u8, &.{subtitle});
     }
-    if (try queryText(ctx, "meta")) |meta| props.meta = meta;
-    props.avatar_href = try avatar.dataUri(ctx.arena, ctx.io);
+    if (try queryText(ctx, "meta")) |meta| card.meta = meta;
+    card.avatar_href = try avatar.dataUri(ctx.arena, ctx.io);
 
     var aw: std.Io.Writer.Allocating = .init(ctx.arena);
-    try Card(ctx.arena, props).render(&aw.writer, .{});
+    try card.render(ctx.arena).render(&aw.writer, .{});
     const png = try lunasvg.svgToPngAlloc(ctx.arena, aw.written(), 1200, 630, 0xff000000);
 
     ctx.response.text(png);
@@ -51,24 +51,24 @@ fn registerFonts() void {
     }
 }
 
-fn propsFor(arena: std.mem.Allocator, io: std.Io, name: []const u8) !Props {
+fn cardFor(arena: std.mem.Allocator, io: std.Io, name: []const u8) !Card {
     for (pages) |page| {
         if (std.mem.eql(u8, page.path, name)) return sitePage(arena, page);
     }
     if (std.mem.startsWith(u8, name, "blog/")) {
-        if (blogPost(arena, io, name)) |props| return props else |_| {}
+        if (blogPost(arena, io, name)) |card| return card else |_| {}
     }
     return sitePage(arena, home);
 }
 
-fn sitePage(arena: std.mem.Allocator, page: Props) !Props {
-    var props = page;
-    props.title_size = siteTitleSize(page.title);
-    props.title_lines = try wrapText(arena, page.title, maxChars(props.title_size));
-    return props;
+fn sitePage(arena: std.mem.Allocator, page: Card) !Card {
+    var card = page;
+    card.title_size = siteTitleSize(page.title);
+    card.title_lines = try wrapText(arena, page.title, maxChars(card.title_size));
+    return card;
 }
 
-fn blogPost(arena: std.mem.Allocator, io: std.Io, name: []const u8) !Props {
+fn blogPost(arena: std.mem.Allocator, io: std.Io, name: []const u8) !Card {
     const post = try posts.get(arena, io, name["blog/".len..], .none);
     const title = try truncate(arena, stripTrailingEmoji(post.title), 56);
     const title_size = blogTitleSize(title);
@@ -150,9 +150,9 @@ const tagline: []const []const u8 = &.{
     "crafting Ziex, a full-stack web framework for Zig.",
 };
 
-const home: Props = .{ .path = "home", .title = "Nurul Huda (Apon)", .subtitle = tagline };
+const home: Card = .{ .path = "home", .title = "Nurul Huda (Apon)", .subtitle = tagline };
 
-const pages = [_]Props{
+const pages = [_]Card{
     home,
     .{ .path = "about", .title = "About", .subtitle = tagline },
     .{ .path = "blog", .title = "Blog", .subtitle = &.{"Writing and notes from Nurul Huda (Apon)"} },
@@ -175,10 +175,9 @@ pub const options = zx.Route.Options{
     .static = staticParams,
 };
 
-const Card = @import("template.zx").Card;
-const Props = @import("template.zx").Props;
+const Card = @import("Card.zx");
 const avatar = @import("../../../avatar.zig");
-const posts = @import("../../../blog.zig").posts;
+const posts = @import("../../../blog/posts.zig");
 
 const geist_fonts = @import("geist_fonts");
 const lunasvg = @import("lunasvg");

@@ -1,7 +1,7 @@
 // A small OpenStreetMap map to pick a place on: drag, zoom, click.
 const std = @import("std");
 const zx = @import("zx");
-const geo = @import("../../../travel.zig").geo;
+const geo = @import("../../../travel/geo.zig");
 
 const web = zx.client.web;
 const js = zx.client.js;

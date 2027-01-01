@@ -2,8 +2,8 @@ const std = @import("std");
 const tool = @import("../tool.zig");
 const github = @import("../../github.zig");
 const ask = @import("../../ask.zig");
-const booking = @import("../../schedule.zig").booking;
-const store = @import("../../blog.zig").store;
+const booking = @import("../../schedule/booking.zig");
+const store = @import("../../blog/store.zig");
 
 const Context = tool.Context;
 const Result = tool.Result;

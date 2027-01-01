@@ -1,4 +1,4 @@
-pub fn Page(ctx: zx.Page, _: void, signed_in: ?Auth.Account) !zx.Component {
+pub fn Page(ctx: zx.Page, _: void, signed_in: ?zx.Auth.Account) !zx.Component {
     if (ctx.request.method == .POST) return handle(ctx, signed_in);
 
     const q = ctx.request.query;
@@ -33,7 +33,7 @@ pub fn Page(ctx: zx.Page, _: void, signed_in: ?Auth.Account) !zx.Component {
                     </p>
                 </div>
             ) else (
-                <form method="post" action="/admin/mcp" class="kit-card adm-settings">
+                <form method="post" action="/admin/mcp" class=`kit-card {css.settings}`>
                     <input type="hidden" name="response_type" value="code" />
                     <input type="hidden" name="client_id" value={client_id} />
                     <input type="hidden" name="redirect_uri" value={redirect_uri} />
@@ -43,12 +43,12 @@ pub fn Page(ctx: zx.Page, _: void, signed_in: ?Auth.Account) !zx.Component {
                     <input type="hidden" name="code_challenge" value={q.get("code_challenge") orelse ""} />
                     <input type="hidden" name="code_challenge_method" value={q.get("code_challenge_method") orelse ""} />
 
-                    <div class="adm-settings-row">
+                    <div class={css.settings_row}>
                         <div>
                             <p class="kit-label">Client</p>
                             <p class="kit-hint">This MCP client is requesting access to your site’s MCP server.</p>
                         </div>
-                        <div class="adm-stack-fields">
+                        <div class={css.stack_fields}>
                             <div class="kit-field">
                                 <span class="kit-label">name</span>
                                 <p class="kit-hint">{client_name}</p>
@@ -74,7 +74,7 @@ pub fn Page(ctx: zx.Page, _: void, signed_in: ?Auth.Account) !zx.Component {
                         </div>
                     </div>
 
-                    <div class="adm-settings-foot">
+                    <div class={css.settings_foot}>
                         <kit.Button variant={.ghost} type={.submit} name="action" value="deny">Deny</kit.Button>
                         <kit.Button variant={.primary} type={.submit} name="action" value="approve">Approve</kit.Button>
                     </div>
@@ -84,23 +84,23 @@ pub fn Page(ctx: zx.Page, _: void, signed_in: ?Auth.Account) !zx.Component {
     );
 }
 
-fn handle(ctx: zx.Page, signed_in: ?Auth.Account) !zx.Component {
+fn handle(ctx: zx.Page, signed_in: ?zx.Auth.Account) !zx.Component {
     const fd = ctx.request.form();
     const action = fd.get("action") orelse "";
     const endpoint = store.endpoint(ctx);
-    const request = endpoint.authorization(ctx.arena, fd) catch |err| return ui.redirect(ctx, switch (err) {
+    const request = endpoint.authorization(ctx.arena, fd) catch |err| return response.redirect(ctx, switch (err) {
         error.PkceRequired => "/admin/mcp?err=no_pkce",
         else => "/admin/mcp?err=missing",
     });
 
-    if (std.mem.eql(u8, action, "deny")) return ui.redirect(ctx, try endpoint.deny(ctx.arena, request));
-    if (!std.mem.eql(u8, action, "approve")) return ui.redirect(ctx, "/admin/mcp?err=missing");
-    if (!store.enabled(ctx.arena)) return ui.redirect(ctx, "/admin/mcp?err=no_token");
+    if (std.mem.eql(u8, action, "deny")) return response.redirect(ctx, try endpoint.deny(ctx.arena, request));
+    if (!std.mem.eql(u8, action, "approve")) return response.redirect(ctx, "/admin/mcp?err=missing");
+    if (!store.enabled(ctx.arena)) return response.redirect(ctx, "/admin/mcp?err=no_token");
 
-    const owner = signed_in orelse return ui.redirect(ctx, "/admin/mcp?err=no_access");
+    const owner = signed_in orelse return response.redirect(ctx, "/admin/mcp?err=no_access");
     const user = try ctx.arena.print("{s}:{s}", .{ owner.provider, owner.name });
-    const to = endpoint.approve(ctx.arena, request, user) catch return ui.redirect(ctx, "/admin/mcp?err=failed");
-    return ui.redirect(ctx, to);
+    const to = endpoint.approve(ctx.arena, request, user) catch return response.redirect(ctx, "/admin/mcp?err=failed");
+    return response.redirect(ctx, to);
 }
 
 pub const options: zx.Page.Options = .{
@@ -111,6 +111,6 @@ pub const options: zx.Page.Options = .{
 const std = @import("std");
 const zx = @import("zx");
 const kit = @import("kit");
-const ui = @import("../ui.zx");
+const response = @import("../response.zx");
 const store = @import("../../../mcp/store.zig");
-const Auth = zx.Auth;
+const css = zx.style.css(@import("../style.zig"));

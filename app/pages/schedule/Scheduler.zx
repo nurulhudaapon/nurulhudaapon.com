@@ -1,0 +1,197 @@
+pub const Scheduler = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const slots = @import("../../schedule/slots.zig");
+const booking = @import("../../schedule/booking.zig");
+const site = @import("../../site.zig");
+const calendars = @import("../../schedule/calendars.zig");
+const viewer = @import("viewer.zig");
+const css = zx.style.css(@import("style.zig"));
+const ask_css = zx.style.css(@import("../ask/style.zig"));
+const site_css = zx.style.css(@import("../style.zig"));
+
+days: []const slots.Day,
+slot_minutes: i64,
+
+pub fn render(self: Scheduler, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const day_idx = hooks.state(usize, firstOpenDay(self.days));
+    const slot = hooks.state(i64, 0);
+    const result = hooks.state(Result, .{});
+    const book_action = hooks.action(book, .{ slot, result }, .{});
+    const pending = book_action.pending;
+    const alloc = allocator;
+    const days = self.days;
+
+    if (result.get().booked_at != 0) {
+        return (
+            <div @allocator={alloc} class={css.done}>
+                <p class=`{ask_css.flash} {ask_css.flash_success}`>
+                    You're booked for {viewer.when(alloc, result.get().booked_at)}. A calendar invite with the meeting link is on its way to your email.
+                </p>
+                <a class={css.back} href="/schedule">Book another time</a>
+            </div>
+        );
+    }
+
+    if (days.len == 0) {
+        return (<p @allocator={alloc} class={css.empty}>No open times right now. Email me at me@nurulhudaapon.com instead.</p>);
+    }
+
+    const day = days[@min(day_idx.get(), days.len - 1)];
+    const err = result.get().err;
+    // Hidden rather than omitted: ziex registers server actions during the server render.
+    const form_class = if (slot.get() == 0) css.form ++ " " ++ css.form_hidden else css.form;
+    const zone = viewer.zone(alloc);
+
+    return (
+        <div @allocator={alloc} class={css.picker}>
+            {if (err.len > 0) (
+                <p class={css.flash}>{err}</p>
+            )}
+            <div class={css.meta}>
+                <p class={css.zone} title={zone}>
+                    <svg xmlns="http://www.w3.org/2000/svg" width="16" height="16" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+                        <circle cx="12" cy="12" r="10" />
+                        <path d="M2 12h20" />
+                        <path d="M12 2a15.3 15.3 0 0 1 4 10 15.3 15.3 0 0 1-4 10 15.3 15.3 0 0 1-4-10 15.3 15.3 0 0 1 4-10z" />
+                    </svg>
+                    <span class={viewer.class("")}>
+                        Times in <strong>{cityName(alloc, zone)}</strong> ({viewer.offsetLabel(alloc, firstSlot(days))})
+                    </span>
+                </p>
+                <p class={css.tz}>{self.slot_minutes}-minute meetings</p>
+            </div>
+            <nav class={css.days} aria-label="Choose a day">
+                {for (days, 0..) |d, i| (
+                    <button
+                        type="button"
+                        class={dayClass(d, i == day_idx.get())}
+                        aria-pressed={if (i == day_idx.get()) "true" else "false"}
+                        disabled={pending}
+                        onclick={hooks.bind(pickDay, .{ i, day_idx, slot, result })}
+                    >
+                        <span class={css.day_weekday}>{d.weekday}</span>
+                        <span class={css.day_date}>{d.day_of_month}</span>
+                        <span class={css.day_month}>{d.month}</span>
+                        <span class={css.day_count}>{dayCount(alloc, d)}</span>
+                    </button>
+                )}
+            </nav>
+            <section class={css.slots} aria-label="Available times">
+                {if (day.slots.len == 0) (
+                    <p class={css.empty}>This day is fully booked. Please pick another.</p>
+                )}
+                {for (day.slots) |s| (
+                    <button
+                        type="button"
+                        class={if (s.start == slot.get()) css.slot ++ " " ++ css.slot_selected else css.slot}
+                        disabled={pending}
+                        onclick={hooks.bind(pickSlot, .{ s.start, slot, result })}
+                    >
+                        <span class={viewer.class("")}>{viewer.time(alloc, s.start)}</span>
+                    </button>
+                )}
+            </section>
+            <form class={form_class} action={book_action}>
+                <p class={css.form_when}>{if (slot.get() == 0) "" else viewer.when(alloc, slot.get())}</p>
+                <label class={css.label}>
+                    Name
+                    <input class={css.input} type="text" name="name" required maxlength="100" autocomplete="name" disabled={pending} />
+                </label>
+                <label class={css.label}>
+                    Email
+                    <input class={css.input} type="email" name="email" required maxlength="200" autocomplete="email" disabled={pending} />
+                </label>
+                <label class={css.label}>
+                    What would you like to talk about?
+                    <textarea class={css.input} name="notes" rows="3" maxlength="2000" disabled={pending}></textarea>
+                </label>
+                <input class={site_css.form_hp} type="text" name="website" tabindex="-1" autocomplete="off" aria-hidden="true" />
+                <div class={css.form_actions}>
+                    <button class={ask_css.submit} type="submit" disabled={pending}>{if (pending) "Booking…" else "Book meeting"}</button>
+                </div>
+            </form>
+        </div>
+    );
+}
+
+const Result = struct {
+    booked_at: i64 = 0,
+    err: []const u8 = "",
+};
+
+const BookInput = struct {
+    name: []const u8,
+    email: []const u8,
+    notes: []const u8,
+    website: []const u8,
+};
+
+fn pickDay(idx: usize, day_idx: *zx.State(usize), slot: *zx.State(i64), result: *zx.State(Result)) void {
+    day_idx.set(idx);
+    slot.set(0);
+    result.set(.{});
+}
+
+fn pickSlot(start: i64, slot: *zx.State(i64), result: *zx.State(Result)) void {
+    slot.set(start);
+    result.set(.{});
+}
+
+pub fn book(a: *zx.server.Action, slot: *zx.State(i64), result: *zx.State(Result)) void {
+    const input = a.form(BookInput);
+    const arena = a.arena;
+
+    const outcome = booking.book(arena, a.io, slot.get(), .{
+        .name = input.name,
+        .email = input.email,
+        .notes = input.notes,
+        .honeypot = input.website,
+        .origin = site.origin(a.request),
+        .ip = a.request.headers.get("cf-connecting-ip"),
+    });
+    switch (outcome) {
+        .booked => {
+            // /schedule already sees the booking; the sync brings it into the admin calendar.
+            _ = calendars.requestSync(arena, a.io, a.response, true);
+            result.set(.{ .booked_at = slot.get() });
+        },
+        .invalid => result.set(.{ .err = "Please check your details and pick a valid time." }),
+        .taken => {
+            slot.set(0);
+            result.set(.{ .err = "Sorry, that time was just taken. Please pick another." });
+        },
+        .limited => result.set(.{ .err = "You already have meetings booked. Email me at me@nurulhudaapon.com if you need another." }),
+        .failed => result.set(.{ .err = "Something went wrong while booking. Please try again or email me." }),
+    }
+}
+
+fn firstOpenDay(days: []const slots.Day) usize {
+    for (days, 0..) |d, i| if (d.slots.len > 0) return i;
+    return 0;
+}
+
+fn firstSlot(days: []const slots.Day) i64 {
+    const d = days[firstOpenDay(days)];
+    return if (d.slots.len > 0) d.slots[0].start else 0;
+}
+
+fn dayClass(d: slots.Day, selected: bool) []const u8 {
+    if (selected) return css.day ++ " " ++ css.day_selected;
+    if (d.slots.len == 0) return css.day ++ " " ++ css.day_full;
+    return css.day;
+}
+
+fn dayCount(alloc: zx.Allocator, d: slots.Day) []const u8 {
+    if (d.slots.len == 0) return "Full";
+    return alloc.print("{d} open", .{d.slots.len}) catch "";
+}
+
+fn cityName(alloc: zx.Allocator, zone: []const u8) []const u8 {
+    const start = if (std.mem.lastIndexOfScalar(u8, zone, '/')) |i| i + 1 else 0;
+    if (start == zone.len) return zone;
+    const city = alloc.dupe(u8, zone[start..]) catch return zone;
+    std.mem.replaceScalar(u8, city, '_', ' ');
+    return city;
+}

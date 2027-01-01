@@ -1,0 +1,7 @@
+// A 303 so reloading the page doesn't resubmit the form.
+pub fn redirect(ctx: zx.Page, location: []const u8) zx.Component {
+    ctx.response.redirect(location, .see_other);
+    return (<span @allocator={ctx.arena}></span>);
+}
+
+const zx = @import("zx");

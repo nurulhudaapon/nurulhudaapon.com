@@ -1,0 +1,25 @@
+const TotalStat = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const github = @import("../../github.zig");
+const feed = @import("feed.zig");
+
+metric: enum { stars, forks },
+value: u32,
+
+pub fn render(self: TotalStat, allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks) zx.Component {
+    const initial: feed.Counts = switch (self.metric) {
+        .stars => .{ .stars = self.value },
+        .forks => .{ .forks = self.value },
+    };
+    const counts = hooks.state(feed.Counts, initial);
+    if (comptime zx.platform.role == .client) feed.watch(io, "", counts);
+
+    const c = counts.get();
+    const value = switch (self.metric) {
+        .stars => c.stars,
+        .forks => c.forks,
+    };
+    return (<span @{allocator}>{github.compact(allocator, value)}</span>);
+}

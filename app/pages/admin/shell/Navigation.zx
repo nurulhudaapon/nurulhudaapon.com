@@ -1,0 +1,34 @@
+const Navigation = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const NavBadge = @import("NavBadge.zx");
+
+path: []const u8,
+
+pub fn render(self: Navigation, allocator: zx.Allocator) zx.Component {
+    const path = self.path;
+    return (
+        <fragment @{allocator}>
+            <kit.NavLink href="/admin" label="Overview" icon={(<kit.Icon name={.house} />)} active={std.mem.eql(u8, path, "/admin")} />
+
+            <kit.NavSection label="Inbox" />
+            <kit.NavLink href="/admin/questions" label="Questions" icon={(<kit.Icon name={.message_circle_question_mark} />)} active={kit.fmt.isUnder(path, "/admin/questions")}><NavBadge @client kind={.unanswered} /></kit.NavLink>
+
+            <kit.NavSection label="Schedule" />
+            <kit.NavLink href="/admin/calendar" label="Calendar" icon={(<kit.Icon name={.calendar_days} />)} active={kit.fmt.isUnder(path, "/admin/calendar")} />
+            <kit.NavLink href="/admin/bookings" label="Bookings" icon={(<kit.Icon name={.calendar} />)} active={kit.fmt.isUnder(path, "/admin/bookings")}><NavBadge @client kind={.upcoming} /></kit.NavLink>
+            <kit.NavLink href="/admin/availability" label="Availability" icon={(<kit.Icon name={.clock} />)} active={kit.fmt.isUnder(path, "/admin/availability")} />
+
+            <kit.NavSection label="Finance" />
+            <kit.NavLink href="/admin/finance" label="Portfolio" icon={(<kit.Icon name={.chart_column} />)} active={std.mem.eql(u8, path, "/admin/finance") or kit.fmt.isUnder(path, "/admin/finance/holdings")} />
+            <kit.NavLink href="/admin/finance/accounts" label="Accounts" icon={(<kit.Icon name={.wallet} />)} active={kit.fmt.isUnder(path, "/admin/finance/accounts")} />
+            <kit.NavLink href="/admin/finance/allocation" label="Allocation" icon={(<kit.Icon name={.chart_pie} />)} active={kit.fmt.isUnder(path, "/admin/finance/allocation")} />
+
+            <kit.NavSection label="Content" />
+            <kit.NavLink href="/admin/posts" label="Posts" icon={(<kit.Icon name={.file_text} />)} active={kit.fmt.isUnder(path, "/admin/posts")} />
+            <kit.NavLink href="/admin/travel" label="Travel" icon={(<kit.Icon name={.globe} />)} active={kit.fmt.isUnder(path, "/admin/travel")} />
+        </fragment>
+    );
+}

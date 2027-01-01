@@ -1,6 +1,7 @@
 const std = @import("std");
 const zx = @import("zx");
 const finance = @import("../../../finance.zig");
+const css = zx.style.css(@import("style.zig"));
 
 pub fn accountHref(arena: std.mem.Allocator, id: i64) []const u8 {
     return arena.print("/admin/finance/accounts/{d}", .{id}) catch "/admin/finance/accounts";
@@ -45,7 +46,7 @@ pub fn gainPct(h: finance.holdings.Holding) ?f64 {
 
 pub fn toneClass(gain: ?f64) []const u8 {
     const v = gain orelse return "";
-    return if (v >= 0.005) "adm-gain" else if (v <= -0.005) "adm-loss" else "";
+    return if (v >= 0.005) css.gain else if (v <= -0.005) css.loss else "";
 }
 
 pub fn isActivationKey(e: zx.client.Event) bool {

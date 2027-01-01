@@ -1,11 +1,10 @@
 // Plays the film's sound along with the preview.
 const std = @import("std");
 const zx = @import("zx");
-const travel = @import("../../../../travel.zig");
+const sound = @import("../../../../travel/sound.zig");
+const Film = @import("../../../../travel/Film.zig");
 
 const web = zx.client.web;
-const sound = travel.sound;
-const Film = travel.film.Film;
 
 const chunk = sound.rate / 8;
 

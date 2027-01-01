@@ -4,7 +4,7 @@
 // (name). Prod uses /admin/settings instead.
 const std = @import("std");
 const zx = @import("zx");
-const caldav = @import("schedule.zig").caldav;
+const caldav = @import("schedule/caldav.zig");
 const credentials = @import("db/credentials.zig");
 const put = credentials.put;
 

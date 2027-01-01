@@ -1,7 +1,7 @@
 const largest = 5;
 
 pub fn Page(ctx: zx.Page) !zx.Component {
-    const rows = try table.rows(ctx.arena, try finance.holdings.list(ctx.arena, null), try finance.holdings.cash(ctx.arena));
+    const rows = try HoldingsTable.listRows(ctx.arena, try finance.holdings.list(ctx.arena, null), try finance.holdings.cash(ctx.arena));
     const top = try finance.concentration.load(ctx.arena, largest);
 
     return (
@@ -11,12 +11,12 @@ pub fn Page(ctx: zx.Page) !zx.Component {
             </Header>
 
             {if (top.institutions.len > 0) (
-                <section class="kit-card adm-card-gap">
+                <section class=`kit-card {admin_css.card_gap}`>
                     <div class="kit-card-head">
                         <span>Concentration</span>
                         <span class="kit-hint">Share of active assets</span>
                     </div>
-                    <div class="kit-card-body adm-conc">
+                    <div class=`kit-card-body {css.conc}`>
                         {if (top.positions.len > 0) (<Shares title="Position" shares={top.positions} />)}
                         <Shares title="Currency" shares={top.currencies} />
                         <Shares title="Institution" shares={top.institutions} />
@@ -36,7 +36,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
 }
 
 fn Shares(allocator: zx.Allocator, props: struct { title: []const u8, shares: []const finance.concentration.Share }) !zx.Component {
-    const rows = try allocator.alloc(kit.chart.Row, props.shares.len);
+    const rows = try allocator.alloc(kit.BarList.Row, props.shares.len);
     for (props.shares, rows) |s, *row| row.* = .{ .label = s.label, .value = @round(s.pct * 10) / 10 };
     return (<kit.BarList @{allocator} title={props.title} {rows} unit="%" />);
 }
@@ -46,8 +46,8 @@ pub const options: zx.Page.Options = .{ .rendering = .request };
 const zx = @import("zx");
 const kit = @import("kit");
 const finance = @import("../../../../finance.zig");
-const header = @import("../header.zx");
-const Header = header.Header;
-const BackLink = header.BackLink;
-const table = @import("table.zx");
-pub const HoldingsTable = table.HoldingsTable;
+const Header = @import("../Header.zx");
+const BackLink = @import("../BackLink.zx");
+const HoldingsTable = @import("HoldingsTable.zx");
+const css = zx.style.css(@import("../style.zig"));
+const admin_css = zx.style.css(@import("../../style.zig"));

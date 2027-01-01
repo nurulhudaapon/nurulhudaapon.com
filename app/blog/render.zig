@@ -1,5 +1,5 @@
 const markz = @import("markz");
-const highlighter = @import("highlight");
+const zx_lang = @import("lang");
 const std = @import("std");
 
 const Document = markz.Document;
@@ -41,13 +41,35 @@ fn transform(doc: *Document, parent: *Node) !void {
     }
 }
 
+// Zig and ZX are colored here. `kit.Syntax` colors the rest in the browser, by `data-syntax`.
 fn highlight(doc: *Document, node: *Node) !void {
     const allocator = doc.arena.allocator();
-    const lang = std.mem.sliceTo(doc.getCodeBlockData(node.data.code_block).info, ' ');
+    const name = std.mem.sliceTo(doc.getCodeBlockData(node.data.code_block).info, ' ');
+    if (name.len == 0) return;
     const code = if (node.first_child) |c| doc.nodeText(c) else "";
-    const body = try highlighter.html(allocator, lang, code) orelse return;
-    const block_html = try allocator.print("<pre><code class=\"language-{s} hl\">{s}\n</code></pre>", .{ lang, body });
-    replace(node, try doc.createNode(.html_block, .{ .literal = block_html }, SourceSpan.empty));
+
+    var out: std.Io.Writer.Allocating = .init(allocator);
+    const w = &out.writer;
+    if (std.ascii.eqlIgnoreCase(name, "zx") or std.ascii.eqlIgnoreCase(name, "zig")) {
+        try w.print("<pre><code class=\"hl\">{s}\n</code></pre>", .{try zx_lang.Highlight.html(allocator, code, .{ .class_prefix = "hl-" })});
+    } else {
+        try w.writeAll("<pre><code data-syntax=\"");
+        try writeEscaped(w, name);
+        try w.writeAll("\">");
+        try writeEscaped(w, code);
+        try w.writeAll("\n</code></pre>");
+    }
+    replace(node, try doc.createNode(.html_block, .{ .literal = out.written() }, SourceSpan.empty));
+}
+
+fn writeEscaped(w: *std.Io.Writer, text: []const u8) !void {
+    for (text) |c| switch (c) {
+        '<' => try w.writeAll("&lt;"),
+        '>' => try w.writeAll("&gt;"),
+        '&' => try w.writeAll("&amp;"),
+        '"' => try w.writeAll("&quot;"),
+        else => try w.writeByte(c),
+    };
 }
 
 fn paragraph(doc: *Document, para: *Node) !void {

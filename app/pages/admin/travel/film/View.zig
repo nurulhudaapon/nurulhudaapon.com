@@ -1,8 +1,8 @@
 // A camera at a frame size: projects points on or above the globe to pixels.
 const std = @import("std");
-const travel = @import("../../../../travel.zig");
-const geo = travel.geo;
-const Camera = travel.film.Camera;
+const geo = @import("../../../../travel/geo.zig");
+const Film = @import("../../../../travel/Film.zig");
+const Camera = Film.Camera;
 const Vec3 = geo.Vec3;
 const View = @This();
 

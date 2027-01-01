@@ -1,0 +1,104 @@
+pub const BalanceCard = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const finance = @import("../../../../../finance.zig");
+const css = zx.style.css(@import("../../style.zig"));
+const admin_css = zx.style.css(@import("../../../style.zig"));
+
+id: i64,
+balance: f64,
+currency: []const u8,
+amount: []const u8,
+updated: []const u8,
+needs_update: bool,
+manual: bool,
+liability: bool,
+
+pub fn render(self: BalanceCard, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const p = self;
+    const card = hooks.state(State, .{
+        .id = p.id,
+        .currency = p.currency,
+        .amount = p.amount,
+        .updated = p.updated,
+        .needs_update = p.needs_update,
+    });
+    const update_action = hooks.action(updateBalance, .{card}, .{});
+    const pending = update_action.pending;
+    const alloc = allocator;
+    const state = card.get();
+
+    return (
+        <div @allocator={alloc} class={css.kpi}>
+            <p class="kit-label">{if (p.liability) "Owed" else "Balance"}</p>
+            <p class={css.kpi_val}>{state.amount}</p>
+            <p class="kit-hint">
+                Updated {state.updated}
+                {if (state.needs_update) (
+                    <span class=`{admin_css.pill} {css.pill_warn}`>Needs update</span>
+                )}
+            </p>
+            {if (p.manual) (
+                <form key={state.form_key} action={update_action} class=`{admin_css.inline_fields} {css.balance_form}`>
+                    <input
+                        class="kit-input"
+                        type="number"
+                        name="balance"
+                        min="0"
+                        step="any"
+                        required
+                        aria-label="New balance"
+                        placeholder="New balance"
+                        disabled={pending}
+                    />
+                    <kit.Button variant={.ghost} type={.submit} disabled={pending}>
+                        {if (pending) "Saving…" else "Update"}
+                    </kit.Button>
+                </form>
+            )}
+            {if (state.err.len > 0) (
+                <p class=`kit-hint {admin_css.text_err}` role="status">{state.err}</p>
+            )}
+        </div>
+    );
+}
+
+const State = struct {
+    id: i64 = 0,
+    currency: []const u8 = "",
+    amount: []const u8 = "",
+    updated: []const u8 = "",
+    needs_update: bool = false,
+    err: []const u8 = "",
+    form_key: u32 = 0,
+};
+
+const BalanceInput = struct { balance: f64 };
+
+pub fn updateBalance(a: *zx.server.Action, card: *zx.State(State)) void {
+    const input = a.form(BalanceInput);
+    const arena = a.arena;
+    var next = card.get();
+
+    finance.accounts.updateBalance(arena, a.io, next.id, input.balance) catch |err| {
+        next.err = switch (err) {
+            error.InvalidAmount => "Enter a balance of zero or more.",
+            error.AccountMissing => "Only manual accounts can be updated here.",
+            else => blk: {
+                std.log.err("admin: update balance failed: {any}", .{err});
+                break :blk "Something went wrong. Check the server logs.";
+            },
+        };
+        return card.set(next);
+    };
+    finance.changed();
+
+    next.amount = finance.format.money(arena, input.balance, next.currency);
+    next.updated = "just now";
+    next.needs_update = false;
+    next.err = "";
+    next.form_key +%= 1;
+    card.set(next);
+}

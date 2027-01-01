@@ -8,14 +8,14 @@ pub fn Page(ctx: zx.Page) !zx.Component {
         ctx.response.setStatus(.not_found);
         ctx.store.set("title", "Meeting not found - Nurul Huda (Apon)");
         return (
-            <main @allocator={ctx.arena} class="page-inner page-schedule">
-                <div class="page-inner-content">
-                    <div class="page-nav">
+            <main @allocator={ctx.arena} class=`{site_css.page_inner} {css.page}`>
+                <div class={site_css.page_inner_content}>
+                    <div class={site_css.page_nav}>
                         <Navbar path={ctx.request.pathname} />
                     </div>
-                    <div class="schedule-content">
-                        <p class="schedule-intro">This meeting doesn't exist.</p>
-                        <a class="schedule-back" href="/schedule">Book a time</a>
+                    <div class={css.content}>
+                        <p class={css.intro}>This meeting doesn't exist.</p>
+                        <a class={css.back} href="/schedule">Book a time</a>
                     </div>
                 </div>
             </main>
@@ -33,18 +33,18 @@ pub fn Page(ctx: zx.Page) !zx.Component {
     ctx.store.set("description", try ctx.arena.print("{s} · {d} minute meeting", .{ date, minutes }));
 
     return (
-        <main @allocator={ctx.arena} class="page-inner page-schedule">
-            <div class="page-inner-content">
-                <div class="page-nav">
+        <main @allocator={ctx.arena} class=`{site_css.page_inner} {css.page}`>
+            <div class={site_css.page_inner_content}>
+                <div class={site_css.page_nav}>
                     <Navbar path={ctx.request.pathname} />
                 </div>
-                <article class="schedule-content meeting">
-                    <header class="meeting-head">
+                <article class={css.content}>
+                    <header class={css.meeting_head}>
                         <span class={status.class}>{status.label}</span>
-                        <h1 class="meeting-title">{title}</h1>
+                        <h1 class={css.meeting_title}>{title}</h1>
                     </header>
                     <MeetingTime @client start={record.starts_at} end={record.ends_at} />
-                    <dl class="meeting-facts">
+                    <dl class={css.meeting_facts}>
                         <div>
                             <dt>Duration</dt>
                             <dd>{minutes} minutes</dd>
@@ -56,16 +56,16 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                     </dl>
                     {if (status.kind == .upcoming and has_call) (
                         <div>
-                            <a class="ask-submit" href={join_url}>Join the call</a>
+                            <a class={ask_css.submit} href={join_url}>Join the call</a>
                         </div>
                     )}
                     {if (record.notes) |notes| (
-                        <section class="meeting-notes">
+                        <section class={css.meeting_notes}>
                             <h2>Agenda</h2>
                             <p>{notes}</p>
                         </section>
                     )}
-                    <p class="schedule-tz">
+                    <p class={css.tz}>
                         {switch (status.kind) {
                             .upcoming => "If the time changes, this page and your calendar invite update with it. To reschedule or cancel, reply to the invite or email me at me@nurulhudaapon.com.",
                             .past => "This meeting has ended. Thanks for the chat.",
@@ -73,7 +73,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                         }}
                     </p>
                     {if (status.kind != .upcoming) (
-                        <a class="schedule-back" href="/schedule">Book another time</a>
+                        <a class={css.back} href="/schedule">Book another time</a>
                     )}
                 </article>
             </div>
@@ -87,9 +87,9 @@ const Status = struct {
     class: []const u8,
 
     fn of(r: booking.Record, now: i64) Status {
-        if (r.cancelled_at != null) return .{ .kind = .cancelled, .label = "Cancelled", .class = "meeting-status meeting-status-cancelled" };
-        if (r.ends_at < now) return .{ .kind = .past, .label = "Ended", .class = "meeting-status" };
-        return .{ .kind = .upcoming, .label = "Confirmed", .class = "meeting-status meeting-status-confirmed" };
+        if (r.cancelled_at != null) return .{ .kind = .cancelled, .label = "Cancelled", .class = css.meeting_status ++ " " ++ css.meeting_status_cancelled };
+        if (r.ends_at < now) return .{ .kind = .past, .label = "Ended", .class = css.meeting_status };
+        return .{ .kind = .upcoming, .label = "Confirmed", .class = css.meeting_status ++ " " ++ css.meeting_status_confirmed };
     }
 };
 
@@ -97,8 +97,11 @@ pub const options: zx.Page.Options = .{ .rendering = .request };
 
 const std = @import("std");
 const zx = @import("zx");
-const Navbar = @import("../../component.zx").Navbar;
-pub const MeetingTime = @import("../scheduler.zx").MeetingTime;
-const booking = @import("../../../schedule.zig").booking;
-const settings = @import("../../../schedule.zig").settings;
-const slots = @import("../../../schedule.zig").slots;
+const Navbar = @import("../../Navbar.zx");
+const MeetingTime = @import("../MeetingTime.zx");
+const booking = @import("../../../schedule/booking.zig");
+const settings = @import("../../../schedule/settings.zig");
+const slots = @import("../../../schedule/slots.zig");
+const css = zx.style.css(@import("../style.zig"));
+const ask_css = zx.style.css(@import("../../ask/style.zig"));
+const site_css = zx.style.css(@import("../../style.zig"));

@@ -1,11 +1,10 @@
 const std = @import("std");
 const tool = @import("../tool.zig");
-const schedule = @import("../../schedule.zig");
-const slots = schedule.slots;
-const settings = schedule.settings;
-const caldav = schedule.caldav;
-const calendars = schedule.calendars;
-const booking = schedule.booking;
+const settings = @import("../../schedule/settings.zig");
+const caldav = @import("../../schedule/caldav.zig");
+const calendars = @import("../../schedule/calendars.zig");
+const booking = @import("../../schedule/booking.zig");
+const slots = @import("../../schedule/slots.zig");
 
 const Context = tool.Context;
 const Result = tool.Result;

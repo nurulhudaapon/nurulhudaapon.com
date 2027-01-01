@@ -3,7 +3,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
     const id = std.fmt.parseInt(i64, raw_id, 10) catch return error.AccountMissing;
     const account = try finance.accounts.get(ctx.arena, id) orelse return error.AccountMissing;
 
-    return (<form.FormPage @allocator={ctx.arena} account={account} />);
+    return (<FormPage @allocator={ctx.arena} account={account} />);
 }
 
 pub const options: zx.Page.Options = .{
@@ -14,5 +14,4 @@ pub const options: zx.Page.Options = .{
 const std = @import("std");
 const zx = @import("zx");
 const finance = @import("../../../../../../finance.zig");
-const form = @import("../../form.zx");
-pub const AccountForm = form.AccountForm;
+const FormPage = @import("../../FormPage.zx");

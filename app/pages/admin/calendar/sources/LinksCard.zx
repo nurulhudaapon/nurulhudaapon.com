@@ -1,0 +1,160 @@
+pub const LinksCard = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const cards = @import("cards.zig");
+const format = @import("../../format.zig");
+const calendars = @import("../../../../schedule/calendars.zig");
+const site = @import("../../../../site.zig");
+const css = zx.style.css(@import("../style.zig"));
+const admin_css = zx.style.css(@import("../../style.zig"));
+
+links: []const Row,
+
+pub fn render(self: LinksCard, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const card = hooks.state(State, .{ .links = self.links });
+    const create_action = hooks.action(createLink, .{card}, .{});
+    const alloc = allocator;
+    const state = card.get();
+
+    return (
+        <section @allocator={alloc} class=`kit-card {admin_css.settings}`>
+            <div class="kit-card-head">
+                <span>Subscription links</span>
+                <span class="kit-hint">{state.links.len}</span>
+            </div>
+            <kit.FlashAlert flash={state.flash} />
+            {if (state.created) |c| (
+                <div class=`{admin_css.settings_row} {css.new_link}`>
+                    <div>
+                        <p class="kit-label">New link · {c.detail}</p>
+                        <p class="kit-hint">Copy it now. Only a hash is stored, so it can't be shown again. Anyone with this link can read the calendar.</p>
+                    </div>
+                    <div class={admin_css.stack_fields}>
+                        <input class=`kit-input {css.mono}` readonly value={c.url} aria-label="Subscription link" />
+                        <div class={admin_css.inline_fields}>
+                            <kit.Button onclick={hooks.bind(copyLink, .{card})}>
+                                {if (state.copied) (<kit.Icon name={.check} />) else (<kit.Icon name={.file_text} />)} {if (state.copied) "Copied" else "Copy"}
+                            </kit.Button>
+                            <kit.Button variant={.primary} href={c.webcal}><kit.Icon name={.calendar} /> Open in Calendar app</kit.Button>
+                        </div>
+                        <span class="kit-hint">Google Calendar: Other calendars → From URL. Outlook: Add calendar → Subscribe from web.</span>
+                    </div>
+                </div>
+            )}
+            {for (state.links) |l| (
+                <div key={l.id} class={css.link}>
+                    <div class={css.source_name}>
+                        <span class={admin_css.item_title}>{l.label}</span>
+                        <span class="kit-hint">{l.meta}</span>
+                    </div>
+                    <kit.Button variant={.ghost} danger={true} onclick={hooks.bind(revokeLink, .{ card, l.id })}>Revoke</kit.Button>
+                </div>
+            )}
+            <form key={state.form_key} action={create_action} class={admin_css.settings_row}>
+                <div>
+                    <p class="kit-label">New link</p>
+                    <p class="kit-hint">A private, read-only .ics link with every calendar marked "In feed", from a month back to six months ahead. Make one per device so you can revoke them separately. Skip devices already signed into iCloud, or events will show twice.</p>
+                </div>
+                <div class={admin_css.inline_fields} style="align-items:flex-end">
+                    <div class="kit-field" style="flex:1;min-width:10rem">
+                        <label class="kit-label" for="link_label">Name</label>
+                        <input class="kit-input" id="link_label" name="label" maxlength="60" required placeholder="e.g. Work laptop" />
+                    </div>
+                    <kit.Field label="Shows">
+                        <select class="kit-select" id="link_detail" name="detail">
+                            <option value="busy">Busy only</option>
+                            <option value="full">Full details</option>
+                        </select>
+                    </kit.Field>
+                    <kit.Button variant={.primary} type={.submit} disabled={create_action.pending}>
+                        {if (create_action.pending) "Creating…" else "Create link"}
+                    </kit.Button>
+                </div>
+            </form>
+        </section>
+    );
+}
+
+const NewLink = struct { url: []const u8, webcal: []const u8, detail: []const u8 };
+
+pub const Row = struct { id: i64, label: []const u8, meta: []const u8 };
+
+// The new token only ever lives here: only its hash is stored, and it never goes into a URL.
+const State = struct {
+    links: []const Row = &.{},
+    created: ?NewLink = null,
+    copied: bool = false,
+    flash: ?kit.Flash = null,
+    form_key: u32 = 0,
+};
+
+fn reloadLinks(arena: zx.Allocator, now: i64, prev: []const Row) []const Row {
+    const links = calendars.Link.list(arena) catch |err| {
+        std.log.err("admin: listing calendar links failed: {any}", .{err});
+        return prev;
+    };
+    return toRows(arena, now, links) catch prev;
+}
+
+const LinkInput = struct { label: []const u8, detail: []const u8 };
+
+pub fn createLink(a: *zx.server.Action, card: *zx.State(State)) void {
+    const arena = a.arena;
+    const input = a.form(LinkInput);
+    var next = card.get();
+    next.copied = false;
+
+    const detail = std.meta.stringToEnum(calendars.Detail, input.detail) orelse .busy;
+    const token = calendars.Link.create(arena, a.io, input.label, detail) catch |err| {
+        next.flash = if (err == error.InvalidName)
+            .{ .kind = .err, .text = "Give the link a name (up to 60 characters), like the device it's for." }
+        else
+            cards.failure(err);
+        return card.set(next);
+    };
+    const url = calendars.Link.url(arena, site.origin(a.request), token) catch return;
+    next.created = .{ .url = url.https, .webcal = url.webcal, .detail = detail.label() };
+    next.links = reloadLinks(arena, cards.timestamp(a.io), next.links);
+    next.flash = null;
+    next.form_key +%= 1;
+    card.set(next);
+}
+
+pub fn revokeLink(e: *zx.server.Event, card: *zx.State(State), id: i64) void {
+    calendars.Link.revoke(id) catch |err| return cards.fail(card, err);
+    var next = card.get();
+    next.links = reloadLinks(e.arena, cards.timestamp(e.io), next.links);
+    next.flash = .{ .kind = .ok, .text = "Link revoked. Anything subscribed to it stops updating." };
+    card.set(next);
+}
+
+fn copyLink(card: *zx.State(State)) void {
+    var next = card.get();
+    const c = next.created orelse return;
+    const js = zx.client.js;
+    const navigator = js.global.get(js.Object, "navigator") catch return;
+    defer navigator.deinit();
+    const clipboard = navigator.get(js.Object, "clipboard") catch return;
+    defer clipboard.deinit();
+    const done = clipboard.call(js.Object, "writeText", .{js.string(c.url)}) catch return;
+    done.deinit();
+    next.copied = true;
+    card.set(next);
+}
+
+pub fn toRows(arena: zx.Allocator, now: i64, links: []const calendars.Link) ![]const Row {
+    const rows = try arena.alloc(Row, links.len);
+    for (rows, links) |*row, l| row.* = .{
+        .id = l.id,
+        .label = l.label,
+        .meta = try arena.print("{s} · created {s} · {s}{s}", .{
+            l.detail.label(),
+            format.ago(arena, now, l.created_at),
+            if (l.last_used_at != null) "last fetched " else "never fetched",
+            if (l.last_used_at) |at| format.ago(arena, now, at) else "",
+        }),
+    };
+    return rows;
+}

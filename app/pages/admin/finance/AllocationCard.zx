@@ -1,0 +1,286 @@
+// Render inline like `AccountsPanel`: the trend tab's server event is only
+// registered when this card renders.
+pub const AllocationCard = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const finance = @import("../../../finance.zig");
+const view = @import("view.zig");
+const TrendChart = @import("TrendChart.zx");
+const css = zx.style.css(@import("style.zig"));
+const admin_css = zx.style.css(@import("../style.zig"));
+
+allocations: []const finance.allocations.Actual,
+
+pub fn render(self: AllocationCard, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const card = hooks.state(State, .{});
+    const alloc = allocator;
+    const state = card.get();
+    const allocations = self.allocations;
+    const on_trend = state.tab == .trend;
+    const hidden = allocations.len -| preview_len;
+    const shown = if (state.expanded) allocations else allocations[0..@min(allocations.len, preview_len)];
+
+    return (
+        <section @allocator={alloc} class=`kit-card {css.alloc}`>
+            <div class="kit-card-head">
+                <div class={admin_css.card_tabs} role="tablist">
+                    <button
+                        type="button"
+                        role="tab"
+                        class={admin_css.card_tab}
+                        aria-selected={ariaBool(!on_trend)}
+                        onclick={hooks.bind(showAllocation, .{card})}
+                    >Allocation</button>
+                    <button
+                        type="button"
+                        role="tab"
+                        class={admin_css.card_tab}
+                        aria-selected={ariaBool(on_trend)}
+                        onpointerdown={hooks.bind(openTrend, .{card})}
+                        onkeydown={hooks.bind(openTrendKey, .{card})}
+                        onclick={hooks.bind(showTrend, .{card})}
+                    >Net worth</button>
+                </div>
+                {if (on_trend and state.loading) (
+                    <span class={admin_css.skel} style="width:9rem"></span>
+                ) else if (on_trend) (
+                    <span class="kit-hint">{state.totals}</span>
+                ) else (
+                    <a class="kit-hint" href="/admin/finance/allocation">Edit targets</a>
+                )}
+            </div>
+            <div class={css.tab_panes}>
+                <div class=`kit-card-body {css.trend_pane}` aria-hidden={ariaBool(!on_trend)}>
+                    <p class={css.trend_change}>
+                        {if (state.loading) (
+                            <span class={admin_css.skel} style="width:14rem"></span>
+                        ) else (
+                            <span class={css.fade}>{state.change}</span>
+                        )}
+                    </p>
+                    <TrendChart
+                        points={state.points}
+                        currency="USD"
+                        loading={state.loading}
+                        empty={if (state.failed) "Couldn't load the trend. Try again." else "The trend fills in as balances are recorded."}
+                    />
+                </div>
+                {if (allocations.len == 0) (
+                    <div class={css.alloc_body} aria-hidden={ariaBool(on_trend)}>
+                        <kit.Empty text="No balances yet. Add accounts or sync IBKR." />
+                    </div>
+                ) else (
+                    <div class={css.alloc_body} aria-hidden={ariaBool(on_trend)}>
+                        <div class={css.donut}>
+                            <svg viewBox="0 0 120 120" aria-hidden="true">
+                                {for (donutSlices(alloc, allocations)) |slice| (
+                                    <circle
+                                        class={css.donut_seg}
+                                        cx="60"
+                                        cy="60"
+                                        r="42"
+                                        stroke={slice.color}
+                                        stroke-dasharray={slice.dash}
+                                        stroke-dashoffset={slice.offset}
+                                        transform="rotate(-90 60 60)"
+                                    ></circle>
+                                )}
+                            </svg>
+                            <div class={css.donut_mid}>
+                                <span class="kit-label">Drift</span>
+                                <span class={css.donut_val}>{finance.format.pct(alloc, drift(allocations))}</span>
+                            </div>
+                        </div>
+                        <div class={css.alloc_list}>
+                            {for (shown, 0..) |a, i| (
+                                <div class={css.alloc_row}>
+                                    <div class={css.alloc_meta}>
+                                        <span class={admin_css.swatch} style={alloc.print("background:{s}", .{color(i)}) catch ""}></span>
+                                        <div>
+                                            <span class={admin_css.table_title}>{a.name}</span>
+                                            <span class="kit-hint">{finance.format.money(alloc, a.actual_value, "USD")}</span>
+                                        </div>
+                                    </div>
+                                    <div class={css.bars}>
+                                        <div class={admin_css.bar} title="Actual">
+                                            <span class={admin_css.fill} style={view.barWidth(alloc, a.actual_pct)}></span>
+                                        </div>
+                                        {if (a.target_pct > 0) (
+                                            <div class=`{admin_css.bar} {css.bar_tgt}` title="Target">
+                                                <span class=`{admin_css.fill} {css.fill_tgt}` style={view.barWidth(alloc, a.target_pct)}></span>
+                                            </div>
+                                        )}
+                                    </div>
+                                    <div class={css.pcts}>
+                                        <span>{finance.format.pct(alloc, a.actual_pct)}</span>
+                                        {if (a.target_pct > 0) (
+                                            <span class="kit-hint">{driftLabel(alloc, a)}</span>
+                                        )}
+                                    </div>
+                                </div>
+                            )}
+                            {if (hidden > 0) (
+                                <button
+                                    type="button"
+                                    class={css.alloc_more}
+                                    aria-expanded={ariaBool(state.expanded)}
+                                    aria-label={if (state.expanded) "Show fewer" else alloc.print("Show {d} more", .{hidden}) catch "Show more"}
+                                    title={if (state.expanded) "Show fewer" else "Show all"}
+                                    onclick={hooks.bind(toggleExpanded, .{card})}
+                                >
+                                    {if (!state.expanded) (
+                                        <span>{alloc.print("+{d}", .{hidden}) catch ""}</span>
+                                    )}
+                                    <kit.Icon name={.chevron_right} />
+                                </button>
+                            )}
+                        </div>
+                    </div>
+                )}
+            </div>
+        </section>
+    );
+}
+
+const Tab = enum { allocation, trend };
+
+const preview_len = 4;
+
+const change_days = 30;
+
+const State = struct {
+    tab: Tab = .allocation,
+    expanded: bool = false,
+    loading: bool = false,
+    loaded: bool = false,
+    failed: bool = false,
+    points: []const TrendChart.Point = &.{},
+    totals: []const u8 = "",
+    change: []const u8 = "",
+};
+
+fn ariaBool(value: bool) []const u8 {
+    return if (value) "true" else "false";
+}
+
+fn toggleExpanded(card: *zx.State(State)) void {
+    var next = card.get();
+    next.expanded = !next.expanded;
+    card.set(next);
+}
+
+fn showAllocation(card: *zx.State(State)) void {
+    var next = card.get();
+    next.tab = .allocation;
+    card.set(next);
+}
+
+// Switches tabs before the server event goes out; spins until the first load lands.
+fn openTrend(card: *zx.State(State)) void {
+    var next = card.get();
+    next.tab = .trend;
+    next.expanded = false;
+    next.loading = !next.loaded;
+    card.set(next);
+}
+
+fn openTrendKey(e: zx.client.Event, card: *zx.State(State)) void {
+    if (view.isActivationKey(e)) openTrend(card);
+}
+
+// Ziex keeps handlers bound from the first render, so this runs on every click
+// and only queries the first time.
+pub fn showTrend(e: *zx.server.Event, card: *zx.State(State)) void {
+    const arena = e.arena;
+    var next = card.get();
+    next.tab = .trend;
+    next.expanded = false;
+    next.loading = false;
+    if (next.loaded) return card.set(next);
+
+    const history = finance.history.netWorth(arena, change_days) catch |err| {
+        std.log.err("admin: load net worth trend failed: {any}", .{err});
+        next.failed = true;
+        return card.set(next);
+    };
+    const points = arena.alloc(TrendChart.Point, history.len) catch {
+        next.failed = true;
+        return card.set(next);
+    };
+    var base: ?finance.history.NetWorthPoint = null;
+    for (history, points) |h, *p| {
+        p.* = .{ .t = h.t, .date = h.date, .value = h.net_worth };
+        if (h.past) base = h;
+    }
+    if (history.len > 0) {
+        const latest = history[history.len - 1];
+        next.totals = totalsLabel(arena, latest);
+        next.change = changeLabel(arena, latest, base);
+    }
+    next.points = points;
+    next.loaded = true;
+    next.failed = false;
+    card.set(next);
+}
+
+fn totalsLabel(arena: zx.Allocator, p: finance.history.NetWorthPoint) []const u8 {
+    const assets = finance.format.money(arena, p.assets, "USD");
+    if (p.liabilities < 0.005) return arena.print("Assets {s}", .{assets}) catch "";
+    return arena.print("Assets {s} · Debts {s}", .{ assets, finance.format.money(arena, p.liabilities, "USD") }) catch "";
+}
+
+fn changeLabel(arena: zx.Allocator, latest: finance.history.NetWorthPoint, before: ?finance.history.NetWorthPoint) []const u8 {
+    const b = before orelse return "No snapshot from 30+ days ago yet.";
+    const delta = latest.net_worth - b.net_worth;
+    const pct: []const u8 = if (@abs(b.net_worth) > 0.005)
+        arena.print(" ({s})", .{view.signedPct(arena, delta * 100.0 / @abs(b.net_worth))}) catch ""
+    else
+        "";
+    return arena.print("{s}{s} since {s}", .{ view.signedMoney(arena, delta, "USD"), pct, b.date }) catch "";
+}
+
+const colors = [_][]const u8{ "#f6821f", "#2563eb", "#15803d", "#a16207", "#71717a", "#db2777", "#0d9488" };
+
+fn color(i: usize) []const u8 {
+    return colors[i % colors.len];
+}
+
+const Slice = struct { color: []const u8, dash: []const u8, offset: []const u8 };
+
+fn donutSlices(arena: zx.Allocator, allocations: []const finance.allocations.Actual) []const Slice {
+    const circumference: f64 = 2.0 * std.math.pi * 42.0;
+    var total: f64 = 0;
+    for (allocations) |a| total += @max(0, a.actual_value);
+    if (total < 0.005) return &.{};
+
+    const out = arena.alloc(Slice, allocations.len) catch return &.{};
+    const gap: f64 = if (allocations.len > 1) 2 else 0;
+    var cursor: f64 = 0;
+    for (allocations, out, 0..) |a, *slice, i| {
+        const len = @max(0, a.actual_value) / total * circumference;
+        const visible = @max(0, len - gap);
+        slice.* = .{
+            .color = color(i),
+            .dash = arena.print("{d:.2} {d:.2}", .{ visible, circumference - visible }) catch "0 264",
+            .offset = arena.print("{d:.2}", .{-cursor}) catch "0",
+        };
+        cursor += len;
+    }
+    return out;
+}
+
+fn drift(allocations: []const finance.allocations.Actual) f64 {
+    var sum: f64 = 0;
+    for (allocations) |a| {
+        if (a.target_pct > 0) sum += @abs(a.actual_pct - a.target_pct);
+    }
+    return sum / 2.0;
+}
+
+fn driftLabel(arena: zx.Allocator, a: finance.allocations.Actual) []const u8 {
+    const d = a.actual_pct - a.target_pct;
+    if (@abs(d) < 0.05) return "on target";
+    return arena.print("{s} vs target", .{view.signedPct(arena, d)}) catch "";
+}

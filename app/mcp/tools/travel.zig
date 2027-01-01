@@ -1,8 +1,7 @@
 const tool = @import("../tool.zig");
-const travel = @import("../../travel.zig");
-const store = travel.store;
-const day = travel.day;
-const Stop = travel.Stop;
+const day = @import("../../travel/day.zig");
+const Stop = @import("../../travel/Stop.zig");
+const store = @import("../../travel/store.zig");
 
 const Context = tool.Context;
 const Result = tool.Result;

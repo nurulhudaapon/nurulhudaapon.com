@@ -8,7 +8,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 break :blk "err=failed";
             },
         };
-        return ui.redirect(ctx, try ctx.arena.print("/admin/finance/rates?{s}", .{flag}));
+        return response.redirect(ctx, try ctx.arena.print("/admin/finance/rates?{s}", .{flag}));
     }
 
     const rates = try fx.rates(ctx.arena);
@@ -28,7 +28,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 title="Rates"
                 current={.rates}
                 lead={(
-                    <form method="post" action="/admin/finance/rates" class="adm-inline">
+                    <form method="post" action="/admin/finance/rates" class={admin_css.inline_form}>
                         <button
                             class="kit-btn kit-btn-ghost kit-btn-icon"
                             type="submit"
@@ -49,13 +49,13 @@ pub fn Page(ctx: zx.Page) !zx.Component {
             </Header>
             <kit.FlashAlert flash={flash} />
 
-            <section class="kit-card adm-settings">
+            <section class=`kit-card {admin_css.settings}`>
                 <div class="kit-card-head">
                     <span>Exchange rates</span>
                     <span class="kit-hint">USD = amount ÷ rate</span>
                 </div>
                 {for (rates) |r| (
-                    <form method="post" action="/admin/finance/rates" class="adm-settings-row">
+                    <form method="post" action="/admin/finance/rates" class={admin_css.settings_row}>
                         <input type="hidden" name="currency" value={r.currency} />
                         <div>
                             <p class="kit-label">{r.currency}{if (fx.isMetal(r.currency)) " · g" else ""}</p>
@@ -66,7 +66,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                                 <input class="kit-input" value={rateValue(ctx.arena, r)} disabled />
                             </div>
                         ) else (
-                            <div class="adm-inline-fields" style="align-items:flex-end">
+                            <div class={admin_css.inline_fields} style="align-items:flex-end">
                                 <kit.Field label="Per USD">
                                     <input class="kit-input" type="number" name="rate" min="0" step="any" required value={r.rate} />
                                 </kit.Field>
@@ -123,7 +123,8 @@ pub const options: zx.Page.Options = .{
 const std = @import("std");
 const zx = @import("zx");
 const kit = @import("kit");
-const ui = @import("../../ui.zx");
+const response = @import("../../response.zx");
 const format = @import("../../format.zig");
 const fx = @import("../../../../finance/fx.zig");
-const Header = @import("../header.zx").Header;
+const Header = @import("../Header.zx");
+const admin_css = zx.style.css(@import("../../style.zig"));

@@ -1,0 +1,30 @@
+const Header = @This();
+
+const zx = @import("zx");
+const FinanceNav = @import("FinanceNav.zx");
+const css = zx.style.css(@import("style.zig"));
+const admin_css = zx.style.css(@import("../style.zig"));
+
+title: []const u8,
+current: FinanceNav.Page,
+lead: ?zx.Component = null,
+children: zx.Component,
+
+pub fn render(self: Header, allocator: zx.Allocator) zx.Component {
+    return (
+        <div @allocator={allocator} class={admin_css.toolbar}>
+            <div class={admin_css.toolbar_main}>
+                <h1 class="kit-page-title">{self.title}</h1>
+                <div class={admin_css.page_actions}>
+                    <div class={css.nav}>
+                        <div class={css.lead}>
+                            {if (self.lead) |lead| (<>{lead}</>)}
+                        </div>
+                        <FinanceNav current={self.current} />
+                    </div>
+                </div>
+            </div>
+            <p class="kit-page-sub">{self.children}</p>
+        </div>
+    );
+}

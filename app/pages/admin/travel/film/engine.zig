@@ -2,7 +2,12 @@
 // goes through WebCodecs as H.264 and lands in an MP4.
 const std = @import("std");
 const zx = @import("zx");
-const travel = @import("../../../../travel.zig");
+const mp4 = @import("../../../../travel/mp4.zig");
+const sound = @import("../../../../travel/sound.zig");
+const Stop = @import("../../../../travel/Stop.zig");
+const period = @import("../../../../travel/period.zig");
+const day = @import("../../../../travel/day.zig");
+const Film = @import("../../../../travel/Film.zig");
 const View = @import("View.zig");
 const Globe = @import("Globe.zig");
 const Borders = @import("Borders.zig");
@@ -13,10 +18,6 @@ pub const Photos = @import("Photos.zig");
 const web = zx.client.web;
 const js = zx.client.js;
 const gpa = zx.allocator;
-const Film = travel.film.Film;
-const Stop = travel.Stop;
-const mp4 = travel.mp4;
-const sound = travel.sound;
 
 pub const Style = Globe.Style;
 pub const Sound = sound.Style;
@@ -185,12 +186,12 @@ fn copy(a: std.mem.Allocator, from: []const Stop, s: Settings) !void {
 }
 
 fn build(a: std.mem.Allocator) !void {
-    const period: travel.period.Period = .parse(settings.period);
-    const chosen = try travel.period.select(a, stops, period);
-    const f = try travel.film.direct(a, chosen, .{ .seconds = @floatFromInt(settings.seconds), .stop_km = settings.style.stopKm() }) orelse return;
+    const span: period.Period = .parse(settings.period);
+    const chosen = try period.select(a, stops, span);
+    const f = try Film.direct(a, chosen, .{ .seconds = @floatFromInt(settings.seconds), .stop_km = settings.style.stopKm() }) orelse return;
     text = .{
-        .title = if (settings.title.len > 0) settings.title else try travel.period.title(a, stops, period),
-        .subtitle = travel.day.range(a, f.nodes[0].arrived, f.nodes[f.nodes.len - 1].left),
+        .title = if (settings.title.len > 0) settings.title else try period.title(a, stops, span),
+        .subtitle = day.range(a, f.nodes[0].arrived, f.nodes[f.nodes.len - 1].left),
         .credit = settings.style.credit(),
         .stats = settings.stats,
     };

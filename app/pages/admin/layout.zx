@@ -1,8 +1,8 @@
-pub fn Layout(ctx: zx.Layout, children: zx.Component, _: void, signed_in: ?Auth.Account) zx.Component {
+pub fn Layout(ctx: zx.Layout, children: zx.Component, _: void, signed_in: ?zx.Auth.Account) zx.Component {
     return (
         <kit.Shell
             @allocator={ctx.arena}
-            collapsed={kit.shell.isCollapsed(ctx.request)}
+            collapsed={kit.Shell.isCollapsed(ctx.request)}
             brand={(<a href="/admin" title="Overview"><img src="/og/avatar.png" alt="" width="28" height="28" /><span>Nurul Huda (Apon)</span></a>)}
             nav={(<Navigation path={ctx.request.pathname} />)}
             foot={(<Foot path={ctx.request.pathname} />)}
@@ -13,162 +13,9 @@ pub fn Layout(ctx: zx.Layout, children: zx.Component, _: void, signed_in: ?Auth.
     );
 }
 
-fn Navigation(allocator: zx.Allocator, props: struct { path: []const u8 }) zx.Component {
-    const path = props.path;
-    return (
-        <fragment @{allocator}>
-            <NavLink href="/admin" label="Overview" icon={(<kit.Icon name={.house} />)} active={std.mem.eql(u8, path, "/admin")} />
-
-            <NavSection label="Inbox" />
-            <NavLink href="/admin/questions" label="Questions" icon={(<kit.Icon name={.message_circle_question_mark} />)} active={isUnder(path, "/admin/questions")}><NavBadge @client kind={.unanswered} /></NavLink>
-
-            <NavSection label="Schedule" />
-            <NavLink href="/admin/calendar" label="Calendar" icon={(<kit.Icon name={.calendar_days} />)} active={isUnder(path, "/admin/calendar")} />
-            <NavLink href="/admin/bookings" label="Bookings" icon={(<kit.Icon name={.calendar} />)} active={isUnder(path, "/admin/bookings")}><NavBadge @client kind={.upcoming} /></NavLink>
-            <NavLink href="/admin/availability" label="Availability" icon={(<kit.Icon name={.clock} />)} active={isUnder(path, "/admin/availability")} />
-
-            <NavSection label="Finance" />
-            <NavLink href="/admin/finance" label="Portfolio" icon={(<kit.Icon name={.chart_column} />)} active={std.mem.eql(u8, path, "/admin/finance") or isUnder(path, "/admin/finance/holdings")} />
-            <NavLink href="/admin/finance/accounts" label="Accounts" icon={(<kit.Icon name={.wallet} />)} active={isUnder(path, "/admin/finance/accounts")} />
-            <NavLink href="/admin/finance/allocation" label="Allocation" icon={(<kit.Icon name={.chart_pie} />)} active={isUnder(path, "/admin/finance/allocation")} />
-
-            <NavSection label="Content" />
-            <NavLink href="/admin/posts" label="Posts" icon={(<kit.Icon name={.file_text} />)} active={isUnder(path, "/admin/posts")} />
-            <NavLink href="/admin/travel" label="Travel" icon={(<kit.Icon name={.globe} />)} active={isUnder(path, "/admin/travel")} />
-        </fragment>
-    );
-}
-
-fn Foot(allocator: zx.Allocator, props: struct { path: []const u8 }) zx.Component {
-    return (
-        <fragment @{allocator}>
-            <NavLink href="/admin/settings" label="Settings" icon={(<kit.Icon name={.settings} />)} active={isUnder(props.path, "/admin/settings")} />
-            <a class="kit-btn kit-btn-ghost kit-btn-icon" href="/" target="_blank" rel="noopener" title="View site" aria-label="View site"><kit.Icon name={.external_link} /></a>
-        </fragment>
-    );
-}
-
-fn Topbar(allocator: zx.Allocator, props: struct { path: []const u8, signed_in: ?Auth.Account, logout: []const u8 }) zx.Component {
-    return (
-        <fragment @{allocator}>
-            <Crumb @client path={props.path} />
-            <div class="kit-topbar-end">
-                <a class="adm-topbar-link" href="/ask" target="_blank" rel="noopener" title="Open /ask">Ask</a>
-                <a class="adm-topbar-link" href="/schedule" target="_blank" rel="noopener" title="Open /schedule">Schedule</a>
-                <span class="adm-user" title={if (props.signed_in) |account| account.name else "local"}><kit.Icon name={.user_round} /></span>
-                {if (props.signed_in != null) (
-                    <form method="post" action={props.logout} class="adm-inline">
-                        <button class="adm-topbar-link adm-link-button" type="submit">Sign out</button>
-                    </form>
-                )}
-            </div>
-        </fragment>
-    );
-}
-
-const BadgeKind = enum { unanswered, upcoming };
-
-pub fn NavBadge(allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks, props: struct { kind: BadgeKind }) zx.Component {
-    const count = hooks.state(i64, 0);
-    if (comptime zx.platform.role == .client) feed.watch(io, props.kind, count);
-
-    const n = count.get();
-    return (
-        <span @{allocator} class="kit-count" hidden={n <= 0}>{n}</span>
-    );
-}
-
-// One request serves every badge on the page.
-const feed = struct {
-    const Watcher = struct { kind: BadgeKind, count: *zx.State(i64) };
-
-    var watchers: [4]Watcher = undefined;
-    var len: usize = 0;
-    var requested = false;
-
-    fn watch(io: std.Io, kind: BadgeKind, count: *zx.State(i64)) void {
-        for (watchers[0..len]) |w| if (w.count == count) return;
-        if (len == watchers.len) return;
-        watchers[len] = .{ .kind = kind, .count = count };
-        len += 1;
-
-        if (requested) return;
-        requested = true;
-        var client: zx.http.Client = .{ .io = io, .allocator = zx.allocator };
-        defer client.deinit();
-        client.fetchThen(.{ .url = "/admin/badges" }, {}, onLoad);
-    }
-
-    fn onLoad(_: void, result: zx.http.Client.Error!zx.http.Client.Result) void {
-        const res = result catch {
-            requested = false;
-            return;
-        };
-        if (res.status.class() != .success) return;
-
-        const counts = zx.util.zxon.parse(badges.Counts, zx.allocator, res.body, .{}) catch return;
-
-        for (watchers[0..len]) |w| w.count.set(switch (w.kind) {
-            .unanswered => counts.unanswered,
-            .upcoming => counts.upcoming,
-        });
-    }
-};
-
-// The layout stays mounted across segment navigations, so the crumb follows the URL itself.
-pub fn Crumb(allocator: zx.Allocator, hooks: *zx.Hooks, props: struct { path: []const u8 }) zx.Component {
-    const label = hooks.state([]const u8, crumb(props.path));
-    if (comptime zx.platform.role == .client) location.watch(label);
-    return (<span @{allocator} class="kit-muted">{label.get()}</span>);
-}
-
-const location = struct {
-    const js = zx.client.js;
-    var label: ?*zx.State([]const u8) = null;
-
-    fn watch(state: *zx.State([]const u8)) void {
-        defer label = state;
-        if (label != null) return;
-        const navigation = js.global.get(js.Object, "navigation") catch return;
-        defer navigation.deinit();
-        navigation.call(void, "addEventListener", .{ "navigatesuccess", js.Callback.init(null, onNavigated, .{}) }) catch {};
-    }
-
-    fn onNavigated(_: ?*anyopaque, _: []const js.Value) void {
-        const state = label orelse return;
-        const loc = js.global.get(js.Object, "location") catch return;
-        defer loc.deinit();
-        const path = loc.getAlloc(js.String, zx.allocator, "pathname") catch return;
-        defer zx.allocator.free(path);
-        state.set(crumb(path));
-    }
-};
-
-fn crumb(path: []const u8) []const u8 {
-    if (isUnder(path, "/admin/questions")) return "Inbox / Questions";
-    if (isUnder(path, "/admin/calendar/sources")) return "Schedule / Calendars";
-    if (isUnder(path, "/admin/calendar")) return "Schedule / Calendar";
-    if (isUnder(path, "/admin/bookings")) return "Schedule / Bookings";
-    if (isUnder(path, "/admin/availability")) return "Schedule / Availability";
-    if (isUnder(path, "/admin/finance/accounts")) return "Finance / Accounts";
-    if (isUnder(path, "/admin/finance/holdings")) return "Finance / Holdings";
-    if (isUnder(path, "/admin/finance/allocation")) return "Finance / Allocation";
-    if (isUnder(path, "/admin/finance/zakat")) return "Finance / Zakat";
-    if (isUnder(path, "/admin/finance/rates")) return "Finance / Rates";
-    if (isUnder(path, "/admin/finance")) return "Finance / Portfolio";
-    if (isUnder(path, "/admin/posts")) return "Content / Posts";
-    if (isUnder(path, "/admin/travel")) return "Content / Travel";
-    if (isUnder(path, "/admin/mcp")) return "MCP";
-    if (isUnder(path, "/admin/settings")) return "Settings";
-    return "Overview";
-}
-
-const std = @import("std");
 const zx = @import("zx");
 const kit = @import("kit");
-const NavLink = kit.shell.NavLink;
-const NavSection = kit.shell.NavSection;
-const isUnder = kit.fmt.isUnder;
-const badges = @import("badges/route.zig");
-const Auth = zx.Auth;
 const adapter = @import("../../auth/adapter.zig");
+const Navigation = @import("shell/Navigation.zx");
+const Foot = @import("shell/Foot.zx");
+const Topbar = @import("shell/Topbar.zx");

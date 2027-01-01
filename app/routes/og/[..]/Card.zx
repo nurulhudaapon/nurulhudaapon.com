@@ -1,0 +1,24 @@
+const Card = @This();
+
+const zx = @import("zx");
+const SiteCard = @import("SiteCard.zx");
+const BlogCard = @import("BlogCard.zx");
+
+kind: Kind = .site,
+path: []const u8,
+title: []const u8,
+title_lines: []const []const u8 = &.{},
+title_size: u32 = 48,
+subtitle: []const []const u8 = &.{},
+meta: []const u8 = "",
+domain: []const u8 = "nurulhudaapon.com",
+avatar_href: []const u8 = "",
+
+pub const Kind = enum { site, blog };
+
+pub fn render(self: Card, allocator: zx.Allocator) zx.Component {
+    return switch (self.kind) {
+        .site => (<SiteCard @{allocator} card={self} />),
+        .blog => (<BlogCard @{allocator} card={self} />),
+    };
+}

@@ -3,14 +3,16 @@ const zx = @import("zx");
 const store = @import("store.zig");
 const tool = @import("tool.zig");
 
-const tools = @import("tools/site.zig").tools ++
-    @import("tools/blog.zig").tools ++
-    @import("tools/schedule.zig").tools ++
-    @import("tools/calendars.zig").tools ++
-    @import("tools/questions.zig").tools ++
-    @import("tools/finance.zig").tools ++
-    @import("tools/travel.zig").tools ++
-    @import("tools/settings.zig").tools;
+const toolsets = .{
+    @import("tools/site.zig"),
+    @import("tools/blog.zig"),
+    @import("tools/schedule.zig"),
+    @import("tools/calendars.zig"),
+    @import("tools/questions.zig"),
+    @import("tools/finance.zig"),
+    @import("tools/travel.zig"),
+    @import("tools/settings.zig"),
+};
 
 pub fn serve(ctx: zx.Route) !void {
     var context: tool.Context = .{ .arena = ctx.arena, .io = ctx.io, .route = ctx };
@@ -28,6 +30,8 @@ fn create(allocator: std.mem.Allocator) !tool.Server {
             "bookings and availability, calendars, /ask questions, finance (accounts, balances, allocations, FX, zakat), " ++
             "the travel timeline and settings. Times are unix seconds; the schedule runs in Asia/Dhaka.",
     });
-    for (tools) |t| try server.addTool(t.tool, t.handler);
+    inline for (toolsets) |set| {
+        for (set.tools) |t| try server.addTool(t.tool, t.handler);
+    }
     return server;
 }

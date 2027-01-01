@@ -1,0 +1,52 @@
+// Net worth lives in the hidable `NetWorthGlance` beside these.
+const Kpis = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const format = @import("../format.zig");
+const finance = @import("../../../finance.zig");
+const css = zx.style.css(@import("style.zig"));
+
+loading: bool,
+
+pub fn render(self: Kpis, allocator: zx.Allocator, io: std.Io) zx.Component {
+    const arena = allocator;
+    const now = std.Io.Timestamp.now(io, .real).toSeconds();
+    const summary: ?finance.portfolio.Summary = if (self.loading) null else finance.portfolio.summary(arena) catch null;
+
+    return (
+        <div @allocator={arena} class={css.kpis_pair}>
+            <div class={css.kpi}>
+                <p class="kit-label">Invested</p>
+                <p class={css.kpi_val}>
+                    {if (summary) |s| finance.format.money(arena, s.invested_total, "USD") else "…"}
+                </p>
+                <p class="kit-hint">
+                    {if (summary) |s| (
+                        <span>{s.holding_count} holdings</span>
+                    ) else (
+                        <span>… holdings</span>
+                    )}
+                </p>
+            </div>
+            <div class={css.kpi}>
+                <p class="kit-label">Cash</p>
+                <p class={css.kpi_val}>
+                    {if (summary) |s| finance.format.money(arena, s.cash_total, "USD") else "…"}
+                </p>
+                <p class="kit-hint">
+                    {if (summary) |s| (
+                        <span>
+                            {s.account_count} accounts
+                            {if (s.last_synced) |at| (
+                                <span> · IBKR {format.ago(arena, now, at)}</span>
+                            )}
+                        </span>
+                    ) else (
+                        <span>… accounts · …</span>
+                    )}
+                </p>
+            </div>
+        </div>
+    );
+}

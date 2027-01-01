@@ -1,0 +1,27 @@
+const Navbar = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const icons = @import("icons.zx");
+const kit = @import("kit");
+const css = zx.style.css(@import("style.zig"));
+
+path: []const u8,
+
+pub fn render(self: Navbar, allocator: zx.Allocator) zx.Component {
+    return (
+        <nav @{allocator} class={css.nav}>
+            <a class={css.nav_link} href="/" aria-current={current(std.mem.eql(u8, self.path, "/"))}>Home</a>
+            <a class={css.nav_link} href="/blog" aria-current={current(kit.fmt.isUnder(self.path, "/blog"))}>Blog</a>
+            <a class={css.nav_link} href="/about" aria-current={current(kit.fmt.isUnder(self.path, "/about"))}>About</a>
+            <a class={css.nav_link} href="https://nuhu.dev" target="_blank" rel="noopener noreferrer">
+                Dev
+                <icons.ExternalLink />
+            </a>
+        </nav>
+    );
+}
+
+pub fn current(active: bool) ?[]const u8 {
+    return if (active) "page" else null;
+}

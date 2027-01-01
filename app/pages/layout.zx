@@ -1,7 +1,7 @@
 pub fn Layout(ctx: zx.Layout, children: zx.Component) zx.Component {
     const path = ctx.request.pathname;
-    if (isAdminPath(path)) return AdminDocument(ctx, children);
-    if (isUnder(path, "/dev")) return DevDocument(ctx, children);
+    if (isAdminPath(path)) return (<AdminDocument @allocator={ctx.arena}>{children}</AdminDocument>);
+    if (isUnder(path, "/dev")) return (<DevDocument @allocator={ctx.arena}>{children}</DevDocument>);
 
     const title = ctx.store.get("title") orelse data.title;
     const description = ctx.store.get("description") orelse data.description;
@@ -17,7 +17,7 @@ pub fn Layout(ctx: zx.Layout, children: zx.Component) zx.Component {
         ctx.arena.print("{s}/og{s}.png", .{ origin, if (route.len == 0) "/home" else route }) catch data.og_image;
 
     return (
-        <html @allocator={ctx.arena} lang="en">
+        <html @allocator={ctx.arena} lang="en" class={css.site}>
             <head>
                 <meta charset="UTF-8" />
                 <meta name="viewport" content="width=device-width, initial-scale=1.0" />
@@ -51,13 +51,12 @@ pub fn Layout(ctx: zx.Layout, children: zx.Component) zx.Component {
                     <link rel="apple-touch-startup-image" media={splash.media} href={splash.href} />
                 )}
                 <script defer src="/pwa.js"></script>
-                <link rel="stylesheet" href="/assets/style.css" />
             </head>
             <body>
                 {children}
-                <footer class="site-footer">
-                    <div class="copyright">{copyright}</div>
-                    <div class="social-links">
+                <footer class={css.site_footer}>
+                    <div class={css.copyright}>{copyright}</div>
+                    <div class={css.social_links}>
                         {for (data.social) |link| (
                             if (std.mem.startsWith(u8, link.href, "mailto:")) (
                                 <a href={link.href} aria-label={link.label}>
@@ -75,51 +74,6 @@ pub fn Layout(ctx: zx.Layout, children: zx.Component) zx.Component {
         </html>
     );
 }
-
-fn AdminDocument(ctx: zx.Layout, children: zx.Component) zx.Component {
-    return (
-        <html @allocator={ctx.arena} lang="en">
-            <head>
-                <meta charset="UTF-8" />
-                <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-                <meta name="robots" content="noindex, nofollow" />
-                <title>Admin · {data.author}</title>
-                <link rel="icon" href="/favicon.ico" sizes="32x32" type="image/x-icon" />
-                <link rel="manifest" href="/admin.webmanifest" />
-                <meta name="theme-color" content="#ffffff" media="(prefers-color-scheme: light)" />
-                <meta name="theme-color" content="#0a0a0a" media="(prefers-color-scheme: dark)" />
-                <meta name="mobile-web-app-capable" content="yes" />
-                <meta name="apple-mobile-web-app-capable" content="yes" />
-                <meta name="apple-mobile-web-app-title" content="Admin" />
-                <meta name="apple-mobile-web-app-status-bar-style" content="default" />
-                <link rel="apple-touch-icon" href="/icons/admin-apple-touch-icon.png" />
-                {for (pwa.splashes) |splash| (
-                    <link rel="apple-touch-startup-image" media={splash.media} href={splash.href} />
-                )}
-                <script defer src="/pwa.js"></script>
-                <link rel="stylesheet" href="/assets/style.css" />
-                <kit.Styles theme={admin_theme.css()} />
-                <link rel="stylesheet" href="/assets/admin.css" />
-            </head>
-            <body class="admin-body">
-                {children}
-            </body>
-        </html>
-    );
-}
-
-const admin_theme: kit.Theme = theme: {
-    var theme: kit.Theme = .zinc;
-    theme.light.background = .hex(0xf7f7f8);
-    theme.light.card = .hex(0xffffff);
-    theme.light.ring = .hex(0xf6821f);
-    theme.light.chart = .hex(0xf6821f);
-    theme.dark.?.background = .hex(0x0b0b0c);
-    theme.dark.?.card = .hex(0x141416);
-    theme.dark.?.ring = .hex(0xf6821f);
-    theme.dark.?.chart = .hex(0xf6821f);
-    break :theme theme;
-};
 
 fn isAdminPath(path: []const u8) bool {
     return isUnder(path, "/admin") or std.mem.startsWith(u8, path, "/auth/");
@@ -192,10 +146,11 @@ pub const options: zx.Layout.Options = .{
     .navigation = .segment,
 };
 
-const DevDocument = @import("dev/document.zx").Document;
+const AdminDocument = @import("admin/Document.zx");
+const DevDocument = @import("dev/Document.zx");
 const pwa = @import("../pwa.zig");
-const icons = @import("component.zx").icons;
+const icons = @import("icons.zx");
 const builtin = @import("builtin");
 const std = @import("std");
 const zx = @import("zx");
-const kit = @import("kit");
+const css = zx.style.css(@import("style.zig"));

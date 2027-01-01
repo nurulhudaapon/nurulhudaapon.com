@@ -1,17 +1,18 @@
 // Everything on top of the globe: outlines, routes, the vehicle and captions, on a 2D canvas.
 const std = @import("std");
 const zx = @import("zx");
-const travel = @import("../../../../travel.zig");
+const geo = @import("../../../../travel/geo.zig");
+const places = @import("../../../../travel/places.zig");
+const day = @import("../../../../travel/day.zig");
+const Film = @import("../../../../travel/Film.zig");
 const View = @import("View.zig");
 const Borders = @import("Borders.zig");
 const Photos = @import("Photos.zig");
 
 const web = zx.client.web;
-const geo = travel.geo;
 const smooth = geo.smooth;
-const Film = travel.film.Film;
-const Moment = travel.film.Moment;
-const Leg = travel.film.Leg;
+const Moment = Film.Moment;
+const Leg = Film.Leg;
 const C = web.CanvasRenderingContext2d;
 
 const accent = "#ffb347";
@@ -290,8 +291,8 @@ fn vehicle(p: Painter, leg: Leg) void {
 
 /// The lower half, nose to tail.
 const plane = [_][2]f64{
-    .{ 17, 0 },     .{ 15.5, 1.3 }, .{ 12, 1.9 },   .{ 5, 2 },    .{ -4, 14.5 }, .{ -7, 14.5 },
-    .{ -2.5, 2 },   .{ -10, 1.6 },  .{ -13.5, 6 },  .{ -15.5, 6 }, .{ -14, 0.6 },
+    .{ 17, 0 },   .{ 15.5, 1.3 }, .{ 12, 1.9 },  .{ 5, 2 },     .{ -4, 14.5 }, .{ -7, 14.5 },
+    .{ -2.5, 2 }, .{ -10, 1.6 },  .{ -13.5, 6 }, .{ -15.5, 6 }, .{ -14, 0.6 },
 };
 
 fn shades(p: Painter) void {
@@ -396,9 +397,9 @@ fn caption(p: Painter) void {
 
     var buf: [8]u8 = undefined;
     const line = p.arena.print("{s} {s}  ·  {s}", .{
-        travel.places.flag(&buf, n.country),
-        travel.places.countryName(n.country),
-        travel.day.range(p.arena, n.arrived, n.left),
+        places.flag(&buf, n.country),
+        places.countryName(n.country),
+        day.range(p.arena, n.arrived, n.left),
     }) catch return;
     c.setGlobalAlpha(a * 0.9);
     _ = p.fit(line, 500, 34, p.v.width - 2 * p.margin());
@@ -439,7 +440,7 @@ fn counters(p: Painter) void {
     c.setGlobalAlpha(a);
     c.setFillStyle("#ffffff");
     p.font(700, 40);
-    c.fillText(travel.day.monthYear(p.arena, p.m.now), x, y, null);
+    c.fillText(day.monthYear(p.arena, p.m.now), x, y, null);
     c.setGlobalAlpha(a * 0.85);
     p.font(500, 28);
     c.fillText(p.arena.print("{s} km", .{thousands(p.arena, p.m.km)}) catch return, x, y + 42 * p.k, null);
@@ -487,7 +488,7 @@ fn outro(p: Painter, text: Text) void {
     var flags: std.ArrayList(u8) = .empty;
     for (s.countries) |country| {
         var buf: [8]u8 = undefined;
-        flags.appendSlice(p.arena, travel.places.flag(&buf, country)) catch return;
+        flags.appendSlice(p.arena, places.flag(&buf, country)) catch return;
         flags.append(p.arena, ' ') catch return;
     }
     const row = std.mem.trim(u8, flags.items, " ");

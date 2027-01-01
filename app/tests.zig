@@ -15,7 +15,7 @@ test {
     _ = @import("travel/Stop.zig");
     _ = @import("travel/cities.zig");
     _ = @import("travel/day.zig");
-    _ = @import("travel/film.zig");
+    _ = @import("travel/Film.zig");
     _ = @import("travel/geo.zig");
     _ = @import("travel/mp4.zig");
     _ = @import("travel/period.zig");

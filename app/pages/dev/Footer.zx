@@ -1,0 +1,20 @@
+const Footer = @This();
+
+const zx = @import("zx");
+const site = @import("../../site.zig");
+const css = zx.style.css(@import("style.zig"));
+
+pub fn render(_: Footer, allocator: zx.Allocator) zx.Component {
+    return (
+        <footer @{allocator} class={css.footer}>
+            <span>© nuhu.dev</span>
+            <span class={css.footer_links}>
+                <a href={site.url} target="_blank" rel="noopener">nurulhudaapon.com</a>
+                <a href={github_url} target="_blank" rel="noopener">GitHub</a>
+                <a href="mailto:me@nurulhudaapon.com">Email</a>
+            </span>
+        </footer>
+    );
+}
+
+pub const github_url = "https://github.com/nurulhudaapon";

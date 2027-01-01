@@ -1,5 +1,5 @@
 //! Calls `func` after `delay_ms` on a browser task; starting again cancels the pending call.
-pub fn Timer(comptime delay_ms: i64, comptime func: fn () void) type {
+pub fn Delayed(comptime delay_ms: i64, comptime func: fn () void) type {
     return struct {
         var pending: ?std.Io.Future(void) = null;
 

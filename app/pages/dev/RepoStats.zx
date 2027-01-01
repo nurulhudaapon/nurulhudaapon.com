@@ -1,0 +1,32 @@
+const RepoStats = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const icons = @import("icons.zx");
+const feed = @import("feed.zig");
+const github = @import("../../github.zig");
+const css = zx.style.css(@import("style.zig"));
+
+repo: []const u8,
+stars: u32,
+forks: u32,
+
+pub fn render(self: RepoStats, allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks) zx.Component {
+    const counts = hooks.state(feed.Counts, .{ .stars = self.stars, .forks = self.forks });
+    if (comptime zx.platform.role == .client) feed.watch(io, self.repo, counts);
+
+    const alloc = allocator;
+    const c = counts.get();
+    return (
+        <span @allocator={alloc} class={css.stats}>
+            <span class={css.stat} title="Stars">
+                <icons.Star />
+                {github.compact(alloc, c.stars)}
+            </span>
+            <span class={css.stat} title="Forks">
+                <icons.Fork />
+                {github.compact(alloc, c.forks)}
+            </span>
+        </span>
+    );
+}

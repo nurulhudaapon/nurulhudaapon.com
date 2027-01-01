@@ -1,0 +1,15 @@
+const Foot = @This();
+
+const zx = @import("zx");
+const kit = @import("kit");
+
+path: []const u8,
+
+pub fn render(self: Foot, allocator: zx.Allocator) zx.Component {
+    return (
+        <fragment @{allocator}>
+            <kit.NavLink href="/admin/settings" label="Settings" icon={(<kit.Icon name={.settings} />)} active={kit.fmt.isUnder(self.path, "/admin/settings")} />
+            <a class="kit-btn kit-btn-ghost kit-btn-icon" href="/" target="_blank" rel="noopener" title="View site" aria-label="View site"><kit.Icon name={.external_link} /></a>
+        </fragment>
+    );
+}

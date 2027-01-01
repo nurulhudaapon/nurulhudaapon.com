@@ -1,0 +1,26 @@
+const Nav = @This();
+
+const zx = @import("zx");
+const css = zx.style.css(@import("style.zig"));
+
+pub fn render(_: Nav, allocator: zx.Allocator) zx.Component {
+    return (
+        <header @{allocator} class={css.nav}>
+            <div class={css.nav_inner}>
+                <a class={css.nav_brand} href="/" aria-label="nuhu.dev home">
+                    <span>nuhu<span class={css.nav_brand_dot}>.</span>dev</span>
+                </a>
+                // <nav class={css.nav_links} aria-label="Primary">
+                //     <a class={css.nav_link} href="#projects">Projects</a>
+                //     <a class={css.nav_link} href={site.url} target="_blank" rel="noopener">
+                //         About
+                //         {icons.ArrowUpRight(allocator)}
+                //     </a>
+                //     <a class=`{css.nav_link} {css.nav_link_icon}` href={github_url} target="_blank" rel="noopener" aria-label="GitHub">
+                //         {icons.GitHub(allocator)}
+                //     </a>
+                // </nav>
+            </div>
+        </header>
+    );
+}

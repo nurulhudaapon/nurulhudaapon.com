@@ -1,6 +1,6 @@
 pub fn Page(ctx: zx.Page) !zx.Component {
     const auth = try adapter.of(ctx);
-    if (auth.account(ctx.arena) != null) return ui.redirect(ctx, "/admin");
+    if (auth.account(ctx.arena) != null) return response.redirect(ctx, "/admin");
     ctx.response.headers.append("Cache-Control", "no-store");
 
     const next = ctx.request.query.get("next") orelse "/admin";
@@ -15,6 +15,6 @@ pub const options: zx.Page.Options = .{ .rendering = .request };
 
 const zx = @import("zx");
 const kit = @import("kit");
-const ui = @import("../../admin/ui.zx");
+const response = @import("../../admin/response.zx");
 const adapter = @import("../../../auth/adapter.zig");
 const store = @import("../../../auth/store.zig");

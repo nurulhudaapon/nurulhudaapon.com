@@ -1,71 +1,70 @@
 pub fn Page(ctx: zx.Page) !zx.Component {
-    const unanswered = try questions.list(ctx.arena, .unanswered);
+    const unanswered = try ask.list(ctx.arena, .unanswered);
     booking.syncUpcoming(ctx.arena, ctx.io);
     const now = std.Io.Timestamp.now(ctx.io, .real).toSeconds();
     const upcoming = try booking.list(ctx.arena, .upcoming, 5, now);
     const counts = booking.counts(ctx.arena, now);
 
     return (
-        <div @allocator={ctx.arena} class="adm-home">
-            <h1 class="adm-home-title">What needs you today?</h1>
+        <div @allocator={ctx.arena}>
+            <h1 class={css.home_title}>What needs you today?</h1>
 
-            <div class="adm-home-glance">
+            <div class={css.home_glance}>
                 <NetWorthGlance @client link={true} />
-                <a class="adm-glance" href="/admin/questions">
-                    <span class="adm-glance-label">Unanswered</span>
-                    <span class="adm-glance-value">{unanswered.len}</span>
-                    <span class="adm-glance-sub">Questions from /ask</span>
+                <a class={css.glance} href="/admin/questions">
+                    <span class={css.glance_label}>Unanswered</span>
+                    <span class={css.glance_value}>{unanswered.len}</span>
+                    <span class={css.glance_sub}>Questions from /ask</span>
                 </a>
-                <a class="adm-glance" href="/admin/bookings">
-                    <span class="adm-glance-label">Upcoming</span>
-                    <span class="adm-glance-value">{counts.upcoming}</span>
-                    <span class="adm-glance-sub">Bookings on /schedule</span>
+                <a class={css.glance} href="/admin/bookings">
+                    <span class={css.glance_label}>Upcoming</span>
+                    <span class={css.glance_value}>{counts.upcoming}</span>
+                    <span class={css.glance_sub}>Bookings on /schedule</span>
                 </a>
             </div>
 
-            <div class="adm-columns">
-                <section class="adm-column">
-                    <a class="adm-column-head" href="/admin/questions">
+            <div class={css.columns}>
+                <section>
+                    <a class={css.column_head} href="/admin/questions">
                         <span>Unanswered</span>
-                        <span class="adm-pill">{unanswered.len}</span>
+                        <span class={css.pill}>{unanswered.len}</span>
                         <kit.Icon name={.chevron_right} />
                     </a>
                     {if (unanswered.len == 0) (
                         <kit.Empty text="Inbox zero." />
                     )}
                     {for (unanswered[0..@min(unanswered.len, 5)]) |q| (
-                        <a class="adm-row" href="/admin/questions">
+                        <a class={css.row} href="/admin/questions">
                             <kit.Icon name={.message_circle_question_mark} />
-                            <span class="adm-row-main">
-                                <span class="adm-row-title">{q.question}</span>
-                                <span class="adm-row-sub">{format.ago(ctx.arena, now, q.created_at)}</span>
+                            <span class={css.row_main}>
+                                <span class={css.row_title}>{q.question}</span>
+                                <span class={css.row_sub}>{format.ago(ctx.arena, now, q.created_at)}</span>
                             </span>
                             <kit.Icon name={.chevron_right} />
                         </a>
                     )}
                 </section>
 
-                <section class="adm-column">
-                    <a class="adm-column-head" href="/admin/bookings">
+                <section>
+                    <a class={css.column_head} href="/admin/bookings">
                         <span>Upcoming</span>
-                        <span class="adm-pill">{counts.upcoming}</span>
+                        <span class={css.pill}>{counts.upcoming}</span>
                         <kit.Icon name={.chevron_right} />
                     </a>
                     {if (upcoming.len == 0) (
                         <kit.Empty text="No meetings booked." />
                     )}
                     {for (upcoming) |b| (
-                        <a class="adm-row" href="/admin/bookings">
+                        <a class={css.row} href="/admin/bookings">
                             <kit.Icon name={.calendar} />
-                            <span class="adm-row-main">
-                                <span class="adm-row-title">{b.name}</span>
-                                <span class="adm-row-sub">{format.date(ctx.arena, b.starts_at)} · {format.timeRange(ctx.arena, b.starts_at, b.ends_at)}</span>
+                            <span class={css.row_main}>
+                                <span class={css.row_title}>{b.name}</span>
+                                <span class={css.row_sub}>{format.date(ctx.arena, b.starts_at)} · {format.timeRange(ctx.arena, b.starts_at, b.ends_at)}</span>
                             </span>
-                            <span class="adm-row-aside">{format.until(ctx.arena, now, b.starts_at)}</span>
+                            <span class={css.row_aside}>{format.until(ctx.arena, now, b.starts_at)}</span>
                         </a>
                     )}
                 </section>
-
             </div>
         </div>
     );
@@ -79,8 +78,8 @@ pub const options: zx.Page.Options = .{
 const std = @import("std");
 const zx = @import("zx");
 const kit = @import("kit");
-const ui = @import("ui.zx");
 const format = @import("format.zig");
-const questions = @import("../../ask.zig");
-const booking = @import("../../schedule.zig").booking;
-pub const NetWorthGlance = @import("finance/net_worth.zx").NetWorthGlance;
+const ask = @import("../../ask.zig");
+const booking = @import("../../schedule/booking.zig");
+pub const NetWorthGlance = @import("finance/NetWorthGlance.zx");
+const css = zx.style.css(@import("style.zig"));

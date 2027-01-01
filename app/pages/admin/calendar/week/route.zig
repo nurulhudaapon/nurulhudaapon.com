@@ -29,4 +29,4 @@ pub const options: zx.Route.Options = .{ .rendering = .request };
 const std = @import("std");
 const zx = @import("zx");
 const view = @import("../view.zig");
-const calendars = @import("../../../../schedule.zig").calendars;
+const calendars = @import("../../../../schedule/calendars.zig");

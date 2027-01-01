@@ -1,7 +1,6 @@
 // Country outlines (Natural Earth 1:50m), decoded only for the countries a film reaches.
 const std = @import("std");
-const travel = @import("../../../../travel.zig");
-const geo = travel.geo;
+const geo = @import("../../../../travel/geo.zig");
 const Vec3 = geo.Vec3;
 const Borders = @This();
 

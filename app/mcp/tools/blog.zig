@@ -1,10 +1,9 @@
 const std = @import("std");
 const tool = @import("../tool.zig");
-const blog = @import("../../blog.zig");
-const posts = blog.posts;
-const store = blog.store;
-const git = blog.git;
-const publishing = blog.publishing;
+const store = @import("../../blog/store.zig");
+const git = @import("../../blog/git.zig");
+const publishing = @import("../../blog/publishing.zig");
+const posts = @import("../../blog/posts.zig");
 
 const Context = tool.Context;
 const Result = tool.Result;

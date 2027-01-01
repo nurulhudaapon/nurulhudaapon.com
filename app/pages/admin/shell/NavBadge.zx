@@ -1,0 +1,54 @@
+const NavBadge = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const badges = @import("../badges/route.zig");
+
+kind: BadgeKind,
+
+pub fn render(self: NavBadge, allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks) zx.Component {
+    const count = hooks.state(i64, 0);
+    if (comptime zx.platform.role == .client) feed.watch(io, self.kind, count);
+
+    const n = count.get();
+    return (<span @{allocator} class="kit-count" hidden={n <= 0}>{n}</span>);
+}
+
+const BadgeKind = enum { unanswered, upcoming };
+
+// One request serves every badge on the page.
+const feed = struct {
+    const Watcher = struct { kind: BadgeKind, count: *zx.State(i64) };
+
+    var watchers: [4]Watcher = undefined;
+    var len: usize = 0;
+    var requested = false;
+
+    fn watch(io: std.Io, kind: BadgeKind, count: *zx.State(i64)) void {
+        for (watchers[0..len]) |w| if (w.count == count) return;
+        if (len == watchers.len) return;
+        watchers[len] = .{ .kind = kind, .count = count };
+        len += 1;
+
+        if (requested) return;
+        requested = true;
+        var client: zx.http.Client = .{ .io = io, .allocator = zx.allocator };
+        defer client.deinit();
+        client.fetchThen(.{ .url = "/admin/badges" }, {}, onLoad);
+    }
+
+    fn onLoad(_: void, result: zx.http.Client.Error!zx.http.Client.Result) void {
+        const res = result catch {
+            requested = false;
+            return;
+        };
+        if (res.status.class() != .success) return;
+
+        const counts = zx.util.zxon.parse(badges.Counts, zx.allocator, res.body, .{}) catch return;
+
+        for (watchers[0..len]) |w| w.count.set(switch (w.kind) {
+            .unanswered => counts.unanswered,
+            .upcoming => counts.upcoming,
+        });
+    }
+};

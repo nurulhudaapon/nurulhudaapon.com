@@ -1,0 +1,52 @@
+// Not streamed or cached: the group islands' server event is only registered
+// when this panel renders.
+const AccountsPanel = @This();
+
+const zx = @import("zx");
+const kit = @import("kit");
+const finance = @import("../../../finance.zig");
+const view = @import("view.zig");
+pub const AccountGroup = @import("AccountGroup.zx");
+const AccountLine = @import("AccountLine.zx");
+const Line = @import("Line.zig");
+const css = zx.style.css(@import("style.zig"));
+
+pub fn render(_: AccountsPanel, allocator: zx.Allocator) zx.Component {
+    const entries = finance.accounts.entries(allocator) catch &.{};
+
+    return (
+        <section @allocator={allocator} class="kit-card">
+            <div class="kit-card-head">
+                <span>Accounts</span>
+                <a class="kit-hint" href="/admin/finance/accounts">Manage</a>
+            </div>
+            {if (entries.len == 0) (
+                <div class="kit-card-body"><kit.Empty text="No accounts with a balance." /></div>
+            ) else (
+                <div class={css.accts} style="border:0;padding:0.25rem 1.25rem 1rem">
+                    {for (entries) |entry| (
+                        <>
+                            {switch (entry) {
+                                .group => |g| (
+                                    <AccountGroup
+                                        @client
+                                        name={g.name}
+                                        total={finance.format.money(allocator, g.value_usd, "USD")}
+                                        sub={groupSub(allocator, g)}
+                                    />
+                                ),
+                                .account => |a| (<AccountLine line={Line.from(allocator, a)} />),
+                            }}
+                        </>
+                    )}
+                </div>
+            )}
+        </section>
+    );
+}
+
+fn groupSub(arena: zx.Allocator, g: finance.accounts.Group) []const u8 {
+    const count = view.accountCount(arena, g.account_count);
+    if (g.stale_count == g.account_count) return arena.print("{s} · excluded", .{count}) catch count;
+    return arena.print("{s} · {s}", .{ count, finance.format.pct(arena, g.weight_pct) }) catch count;
+}

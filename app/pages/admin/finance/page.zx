@@ -2,19 +2,19 @@ pub fn Page(ctx: zx.Page) !zx.Component {
     finance.history.record() catch |err| std.log.warn("admin: finance history snapshot failed: {any}", .{err});
     const ibkr = credentials.IbkrForm.load(ctx.arena);
     const flash = kit.Flash.fromQuery(ctx.request.query, &.{
-        .{ "synced_no_cash", messages.synced_no_cash },
-        .{ "not_configured", messages.not_configured },
-        .{ "ibkr", messages.ibkr },
-        .{ "pending", messages.pending },
-        .{ "empty", messages.empty },
-        .{ "failed", messages.failed },
+        .{ "synced_no_cash", Toolbar.messages.synced_no_cash },
+        .{ "not_configured", Toolbar.messages.not_configured },
+        .{ "ibkr", Toolbar.messages.ibkr },
+        .{ "pending", Toolbar.messages.pending },
+        .{ "empty", Toolbar.messages.empty },
+        .{ "failed", Toolbar.messages.failed },
     });
 
     return (
         <div @allocator={ctx.arena}>
             <Toolbar @client page={.portfolio} needs_ibkr={!ibkr.token_set or ibkr.query_id.len == 0} flash={flash} />
 
-            <div class="adm-kpis adm-kpis-split">
+            <div class=`{css.kpis} {css.kpis_split}`>
                 <NetWorthGlance @client link={false} />
                 <div
                     @async={.stream}
@@ -26,7 +26,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
 
             <AllocationCard @client allocations={finance.allocations.actuals(ctx.arena) catch &.{}} />
 
-            <div class="adm-split">
+            <div class={css.split}>
                 <AccountsPanel />
 
                 <div
@@ -48,14 +48,12 @@ pub const options: zx.Page.Options = .{
 const std = @import("std");
 const zx = @import("zx");
 const kit = @import("kit");
-const ui = @import("../ui.zx");
 const credentials = @import("../../../db/credentials.zig");
 const finance = @import("../../../finance.zig");
-const toolbar = @import("toolbar.zx");
-const messages = toolbar.messages;
-const Kpis = @import("kpis.zx").Kpis;
-const AccountsPanel = @import("accounts_panel.zx").AccountsPanel;
-const HoldingsPanel = @import("holdings_panel.zx").HoldingsPanel;
-pub const Toolbar = toolbar.Toolbar;
-pub const NetWorthGlance = @import("net_worth.zx").NetWorthGlance;
-pub const AllocationCard = @import("allocation_card.zx").AllocationCard;
+pub const Toolbar = @import("Toolbar.zx");
+const Kpis = @import("Kpis.zx");
+const AccountsPanel = @import("AccountsPanel.zx");
+const HoldingsPanel = @import("HoldingsPanel.zx");
+pub const NetWorthGlance = @import("NetWorthGlance.zx");
+pub const AllocationCard = @import("AllocationCard.zx");
+const css = zx.style.css(@import("style.zig"));

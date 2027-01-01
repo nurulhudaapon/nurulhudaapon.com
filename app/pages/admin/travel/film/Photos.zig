@@ -1,7 +1,7 @@
 // The film's photos: shrinks them for upload and keeps the ones it shows loaded.
 const std = @import("std");
 const zx = @import("zx");
-const Film = @import("../../../../travel.zig").film.Film;
+const Film = @import("../../../../travel/Film.zig");
 
 const web = zx.client.web;
 const js = zx.client.js;

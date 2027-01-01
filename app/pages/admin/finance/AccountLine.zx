@@ -1,0 +1,24 @@
+const AccountLine = @This();
+
+const zx = @import("zx");
+const Line = @import("Line.zig");
+const css = zx.style.css(@import("style.zig"));
+const admin_css = zx.style.css(@import("../style.zig"));
+
+line: Line,
+
+pub fn render(self: AccountLine, allocator: zx.Allocator) zx.Component {
+    const line = self.line;
+    return (
+        <div @allocator={allocator} class={if (line.stale) css.acct ++ " " ++ css.row_stale else css.acct}>
+            <div>
+                <a class=`{admin_css.table_title} {css.link_plain}` href={line.href}>{line.name}</a>
+                <span class={admin_css.table_sub}>{line.detail}</span>
+            </div>
+            <div class={css.acct_vals}>
+                <span>{line.amount}</span>
+                <span class="kit-hint">{line.sub}</span>
+            </div>
+        </div>
+    );
+}

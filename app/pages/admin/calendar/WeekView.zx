@@ -1,0 +1,336 @@
+pub const WeekView = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const timer = @import("../timer.zig");
+const view = @import("view.zig");
+const slots = @import("../../../schedule/slots.zig");
+const week = @import("../../../schedule/week.zig");
+const calendars = @import("../../../schedule/calendars.zig");
+const AllDay = @import("AllDay.zx");
+const DayColumn = @import("DayColumn.zx");
+const css = zx.style.css(@import("style.zig"));
+const admin_css = zx.style.css(@import("../style.zig"));
+
+initial: view.WeekState,
+
+pub fn render(self: WeekView, allocator: zx.Allocator, io: std.Io, hooks: *zx.Hooks) zx.Component {
+    const cal = hooks.state(view.WeekState, self.initial);
+    const alloc = allocator;
+    const state = cal.get();
+    const v = state.view;
+    const syncing = state.sync != .idle;
+    if (comptime zx.platform.role == .client) {
+        syncUrl(state.href);
+        background.run(io, cal, state);
+    }
+    const flash: ?kit.Flash = if (state.err.len > 0) .{ .kind = .err, .text = state.err } else null;
+
+    return (
+        <div @allocator={alloc} class={css.page}>
+            <div class={css.fit}>
+                {if (flash != null) (
+                    <kit.FlashAlert flash={flash} />
+                )}
+                {if (!state.has_calendars) (
+                    <div class=`kit-card {admin_css.card_gap}`>
+                        <p class="kit-empty">No calendars yet. <a href="/admin/calendar/sources">Sync your iCloud calendars or add an iCal link</a>.</p>
+                    </div>
+                )}
+
+                <div class={css.body} aria-busy={if (state.loading) "true" else "false"}>
+                    <section class=`kit-card {css.bar}`>
+                        <div class={css.bar_row}>
+                            <div class={css.nav}>
+                                <button type="button" class="kit-btn kit-btn-ghost kit-btn-icon" title="Previous week" aria-label="Previous week" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goPrev, .{cal})}><kit.Icon name={.arrow_left} /></button>
+                                <button type="button" class="kit-btn kit-btn-ghost" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goToday, .{cal})}>Today</button>
+                                <button type="button" class="kit-btn kit-btn-ghost kit-btn-icon" title="Next week" aria-label="Next week" onpointerdown={hooks.bind(markLoading, .{cal})} onkeydown={hooks.bind(markLoadingKey, .{cal})} onclick={hooks.bind(goNext, .{cal})}><kit.Icon name={.chevron_right} /></button>
+                                <span
+                                    class={if (syncing) css.range ++ " " ++ css.syncing else css.range}
+                                    title={alloc.print("{s} ({s}){s}", .{ slots.config.timezone, slots.config.timezone_label, if (syncing) " · updating from your calendars" else "" }) catch ""}
+                                >{v.title}</span>
+                            </div>
+                            <div class={css.stats}>
+                                <span class={css.stat} title={v.busy_hint}>
+                                    <span class="kit-hint">Busy</span>
+                                    <strong>{v.busy_total}</strong>
+                                </span>
+                                <span class={css.stat} title={alloc.print("of {s} in working hours", .{v.capacity}) catch ""}>
+                                    <span class="kit-hint">Free</span>
+                                    <strong>{v.free_total}</strong>
+                                    <span class="kit-hint">of {v.capacity}</span>
+                                </span>
+                                <span class={css.stat} title={alloc.print("{s} busy inside working hours", .{v.busy_work}) catch ""}>
+                                    <span class="kit-hint">Booked</span>
+                                    <strong>{v.load_pct}</strong>
+                                </span>
+                            </div>
+                            <div class={css.tools}>
+                                <button type="button" class={if (syncing) "kit-btn kit-btn-ghost kit-btn-icon " ++ admin_css.btn_busy else "kit-btn kit-btn-ghost kit-btn-icon"} title="Reload events from your calendars" aria-label="Refresh" aria-busy={if (syncing) "true" else "false"} onclick={hooks.bind(refresh, .{cal})}><kit.Icon name={.refresh_cw} /></button>
+                                <a class="kit-btn kit-btn-ghost kit-btn-icon" href="/admin/calendar/sources" title="Calendars" aria-label="Calendars"><kit.Icon name={.settings} /></a>
+                                <button
+                                    type="button"
+                                    class=`kit-btn kit-btn-ghost kit-btn-icon {css.expand}`
+                                    title={if (state.alloc_open) "Hide time allocation" else "Show time allocation"}
+                                    aria-label="Time allocation"
+                                    aria-expanded={if (state.alloc_open) "true" else "false"}
+                                    onpointerdown={hooks.bind(openAlloc, .{cal})}
+                                    onkeydown={hooks.bind(openAllocKey, .{cal})}
+                                    onclick={hooks.bind(toggleAlloc, .{cal})}
+                                ><kit.Icon name={.chevron_right} /></button>
+                            </div>
+                        </div>
+                        {if (state.alloc_open) (
+                            <div class={css.alloc}>
+                                {if (state.alloc_loading) (
+                                    <span class={admin_css.skel} style="width:12rem"></span>
+                                ) else if (state.alloc.len == 0) (
+                                    <p class="kit-hint">No timed events this week.</p>
+                                ) else (
+                                    <div class={css.alloc_list}>
+                                        {for (state.alloc) |r| (
+                                            <div class={css.alloc_row} title={r.count}>
+                                                <span class={admin_css.swatch} style={r.swatch}></span>
+                                                <span class={css.alloc_name}>{r.name}</span>
+                                                <span class={admin_css.bar}><span class={admin_css.fill} style={r.bar}></span></span>
+                                                <strong>{r.hours}</strong>
+                                                <span class="kit-hint">{r.pct}</span>
+                                            </div>
+                                        )}
+                                    </div>
+                                )}
+                            </div>
+                        )}
+                    </section>
+
+                    <section class=`kit-card {css.card}`>
+                        <div class={css.scroll}>
+                            <div class={css.grid} style={v.grid_style}>
+                                <div class={css.corner}></div>
+                                {for (v.days) |d| (
+                                    <div class={d.head_class}>
+                                        <span class={css.dow}>{d.weekday}</span>
+                                        <span class={css.date}>{d.date}</span>
+                                        <span class={css.sum}>{d.summary}</span>
+                                    </div>
+                                )}
+
+                                <div class=`{css.corner} {css.allday_label}`>all-day</div>
+                                {for (v.days) |d| (
+                                    <AllDay chips={d.all_day} />
+                                )}
+
+                                <div class={css.gutter}>
+                                    {for (v.hours) |h| (
+                                        <span class={css.hour} style={h.style}>{h.label}</span>
+                                    )}
+                                </div>
+                                {for (v.days) |d| (
+                                    <DayColumn day={d} />
+                                )}
+                            </div>
+                        </div>
+                    </section>
+                </div>
+            </div>
+        </div>
+    );
+}
+
+// Dims the grid until the server event lands. Disabling the button here
+// instead would swallow its click.
+fn markLoading(cal: *zx.State(view.WeekState)) void {
+    var next = cal.get();
+    next.loading = true;
+    cal.set(next);
+}
+
+fn markLoadingKey(e: zx.client.Event, cal: *zx.State(view.WeekState)) void {
+    if (isActivation(e)) markLoading(cal);
+}
+
+fn openAlloc(cal: *zx.State(view.WeekState)) void {
+    var next = cal.get();
+    if (next.alloc_open) return;
+    next.alloc_open = true;
+    next.alloc_loading = true;
+    cal.set(next);
+}
+
+fn openAllocKey(e: zx.client.Event, cal: *zx.State(view.WeekState)) void {
+    if (isActivation(e)) openAlloc(cal);
+}
+
+fn isActivation(e: zx.client.Event) bool {
+    const key = e.key() orelse return false;
+    return std.mem.eql(u8, key, "Enter") or std.mem.eql(u8, key, " ");
+}
+
+fn refresh(cal: *zx.State(view.WeekState)) void {
+    var next = cal.get();
+    next.sync = .forced;
+    cal.set(next);
+}
+
+// Loads the rows when `openAlloc` just opened the panel, otherwise closes it.
+pub fn toggleAlloc(e: *zx.server.Event, cal: *zx.State(view.WeekState)) void {
+    var next = cal.get();
+    if (!next.alloc_loading) {
+        next.alloc_open = false;
+        next.alloc = &.{};
+        return cal.set(next);
+    }
+    next.alloc_loading = false;
+    next.alloc = view.allocation(e.arena, timestamp(e), next.start) catch |err| blk: {
+        std.log.err("admin: loading time allocation failed: {any}", .{err});
+        break :blk &.{};
+    };
+    cal.set(next);
+}
+
+pub fn goPrev(e: *zx.server.Event, cal: *zx.State(view.WeekState)) void {
+    step(e, cal, -1);
+}
+
+pub fn goNext(e: *zx.server.Event, cal: *zx.State(view.WeekState)) void {
+    step(e, cal, 1);
+}
+
+pub fn goToday(e: *zx.server.Event, cal: *zx.State(view.WeekState)) void {
+    const now = timestamp(e);
+    const first = calendars.Prefs.load(e.arena).week_start;
+    show(e, cal, week.start(now, first), now);
+}
+
+fn step(e: *zx.server.Event, cal: *zx.State(view.WeekState), weeks: i64) void {
+    show(e, cal, cal.get().start + weeks * 7 * view.day_s, timestamp(e));
+}
+
+fn show(e: *zx.server.Event, cal: *zx.State(view.WeekState), start: i64, now: i64) void {
+    const next = view.load(e.arena, now, start, cal.get().alloc_open) catch |err| {
+        std.log.err("admin: loading calendar week failed: {any}", .{err});
+        var cur = cal.get();
+        cur.loading = false;
+        cur.err = "Couldn't load that week. Try again.";
+        return cal.set(cur);
+    };
+    cal.set(next);
+}
+
+fn timestamp(e: *zx.server.Event) i64 {
+    return std.Io.Timestamp.now(e.io, .real).toSeconds();
+}
+
+// Replacing rather than pushing keeps Back leaving the calendar.
+fn syncUrl(href: []const u8) void {
+    const js = zx.client.js;
+    const location = js.global.get(js.Object, "location") catch return;
+    defer location.deinit();
+    const path = location.getAlloc(js.String, zx.allocator, "pathname") catch return;
+    defer zx.allocator.free(path);
+    const search = location.getAlloc(js.String, zx.allocator, "search") catch return;
+    defer zx.allocator.free(search);
+    if (std.mem.startsWith(u8, href, path) and std.mem.eql(u8, href[path.len..], search)) return;
+
+    const history = js.global.get(js.Object, "history") catch return;
+    defer history.deinit();
+    history.call(void, "replaceState", .{ null, js.string(""), js.string(href) }) catch {};
+}
+
+// Calendars sync on the worker queue. A stale or refreshed week asks for a sync
+// once (`sync=1`/`force=1`), then polls until every copy is newer than that
+// request. Plain fetches rather than server events: an event's response
+// replaces the whole state, so a slow one would jump back from a week navigated
+// to meanwhile. A result only applies to its own week.
+const background = struct {
+    var io: std.Io = undefined;
+    var target: ?*zx.State(view.WeekState) = null;
+    var pending: ?i64 = null;
+    var polls: u8 = 0;
+    var url_buf: [128]u8 = undefined;
+    var url_len: usize = 0;
+
+    const max_polls = 24;
+    const delayed = timer.Delayed(2500, poll);
+
+    fn run(component_io: std.Io, cal: *zx.State(view.WeekState), state: view.WeekState) void {
+        io = component_io;
+        target = cal;
+        if (pending == state.start) return;
+        switch (state.sync) {
+            .idle => {},
+            .stale, .forced => {
+                polls = 0;
+                if (!setUrl(state, "{s}", .{if (state.sync == .forced) "&force=1" else "&sync=1"})) return;
+                fetch();
+            },
+            .waiting => wait(state),
+        }
+    }
+
+    fn wait(state: view.WeekState) void {
+        if (!setUrl(state, "&since={d}", .{state.since})) return;
+        delayed.start(io);
+    }
+
+    fn setUrl(state: view.WeekState, comptime extra: []const u8, args: anytype) bool {
+        const alloc_flag = if (state.alloc_open) "&alloc=1" else "";
+        const url = std.fmt.bufPrint(&url_buf, "/admin/calendar/week?start={d}" ++ extra ++ "{s}", .{state.start} ++ args ++ .{alloc_flag}) catch return false;
+        url_len = url.len;
+        pending = state.start;
+        return true;
+    }
+
+    fn poll() void {
+        const cal = target orelse return;
+        polls += 1;
+        if (polls > max_polls) {
+            var cur = cal.get();
+            pending = null;
+            cur.sync = .idle;
+            cur.err = "Your calendars are taking a while to sync. Showing what's saved.";
+            return cal.set(cur);
+        }
+        fetch();
+    }
+
+    fn fetch() void {
+        var client: zx.http.Client = .{ .io = io, .allocator = zx.allocator };
+        defer client.deinit();
+        client.fetchThen(.{ .url = url_buf[0..url_len] }, {}, onLoad);
+    }
+
+    fn onLoad(_: void, result: zx.http.Client.Error!zx.http.Client.Result) void {
+        const cal = target orelse return;
+        var cur = cal.get();
+        const fresh = parse(result) orelse {
+            if (pending == cur.start) {
+                pending = null;
+                cur.sync = .idle;
+                cur.err = "Couldn't refresh from your calendars. Showing what was saved.";
+                cal.set(cur);
+            }
+            return;
+        };
+        if (pending == fresh.start) pending = null;
+        if (fresh.start != cur.start) return;
+
+        var next = fresh;
+        next.loading = cur.loading;
+        if (next.alloc_open != cur.alloc_open) {
+            next.alloc_open = cur.alloc_open;
+            next.alloc_loading = cur.alloc_loading;
+            next.alloc = cur.alloc;
+        }
+        // Scheduled here too: an unchanged state may not re-render.
+        if (next.sync == .waiting) wait(next);
+        cal.set(next);
+    }
+
+    fn parse(result: zx.http.Client.Error!zx.http.Client.Result) ?view.WeekState {
+        const res = result catch return null;
+        if (res.status.class() != .success) return null;
+        return zx.util.zxon.parse(view.WeekState, zx.allocator, res.body, .{}) catch null;
+    }
+};

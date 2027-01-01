@@ -1,6 +1,6 @@
 pub fn Page(ctx: zx.Page) !zx.Component {
     const raw_id = ctx.request.params.get("id") orelse return error.MissingParameter;
-    if (std.mem.eql(u8, raw_id, "new")) return (<form.FormPage @allocator={ctx.arena} account={form.blank} />);
+    if (std.mem.eql(u8, raw_id, "new")) return (<FormPage @allocator={ctx.arena} account={FormPage.blank} />);
 
     const id = std.fmt.parseInt(i64, raw_id, 10) catch return error.AccountMissing;
     const account = try finance.accounts.get(ctx.arena, id) orelse return error.AccountMissing;
@@ -18,12 +18,12 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 {describe(ctx.arena, account)}
             </Header>
 
-            <section class="kit-card adm-card-gap">
+            <section class=`kit-card {admin_css.card_gap}`>
                 <div class="kit-card-head">
                     <span>Overview</span>
-                    <kit.Button variant={.ghost} href={shared.editHref(ctx.arena, id)}>Edit</kit.Button>
+                    <kit.Button variant={.ghost} href={view.editHref(ctx.arena, id)}>Edit</kit.Button>
                 </div>
-                <div class="adm-kpis kit-card-body" style="margin:0;min-height:0">
+                <div class=`{css.kpis} kit-card-body` style="margin:0;min-height:0">
                     <BalanceCard
                         @client
                         id={id}
@@ -35,14 +35,14 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                         manual={manual}
                         liability={liability}
                     />
-                    <div class="adm-kpi">
+                    <div class={css.kpi}>
                         <p class="kit-label">{if (liability) "Owed in USD" else "Value in USD"}</p>
-                        <p class="adm-kpi-val">{finance.format.money(ctx.arena, @abs(account.value_usd), "USD")}</p>
+                        <p class={css.kpi_val}>{finance.format.money(ctx.arena, @abs(account.value_usd), "USD")}</p>
                         <p class="kit-hint">{weightLabel(ctx.arena, account)}</p>
                     </div>
-                    <div class="adm-kpi">
+                    <div class={css.kpi}>
                         <p class="kit-label">Classification</p>
-                        <p class="adm-kpi-val">{account.asset_class}</p>
+                        <p class={css.kpi_val}>{account.asset_class}</p>
                         <p class="kit-hint">{if (account.group_name.len > 0) account.group_name else "No group"}</p>
                     </div>
                 </div>
@@ -51,13 +51,13 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                 )}
             </section>
 
-            <section class="kit-card adm-card-gap">
+            <section class=`kit-card {admin_css.card_gap}`>
                 <div class="kit-card-head">
                     <span>Balance history</span>
                     <span class="kit-hint">{if (account.opened_on) |d| ctx.arena.print("Since opening on {s}", .{d}) catch d else "Since first recorded"}</span>
                 </div>
                 <div class="kit-card-body">
-                    <trend.TrendChart
+                    <TrendChart
                         points={trendPoints(ctx.arena, history)}
                         currency={account.currency}
                         step={true}
@@ -89,7 +89,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
             </section>
 
             {if (holdings.len > 0) (
-                <section class="kit-card adm-card-gap">
+                <section class=`kit-card {admin_css.card_gap}`>
                     <div class="kit-card-head">
                         <span>Holdings</span>
                         <span class="kit-hint">From IBKR Flex</span>
@@ -99,11 +99,11 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                             <thead>
                                 <tr>
                                     <th>Symbol</th>
-                                    <th class="adm-hide-sm">Quantity</th>
-                                    <th class="adm-hide-sm">Avg cost</th>
-                                    <th class="adm-hide-sm">Price</th>
-                                    <th class="adm-hide-sm">Unrealized P/L</th>
-                                    <th class="adm-hide-sm">Weight</th>
+                                    <th class={admin_css.hide_sm}>Quantity</th>
+                                    <th class={admin_css.hide_sm}>Avg cost</th>
+                                    <th class={admin_css.hide_sm}>Price</th>
+                                    <th class={admin_css.hide_sm}>Unrealized P/L</th>
+                                    <th class={admin_css.hide_sm}>Weight</th>
                                     <th>Value</th>
                                 </tr>
                             </thead>
@@ -111,14 +111,14 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                                 {for (holdings) |h| (
                                     <tr>
                                         <td>
-                                            <span class="adm-table-title">{h.symbol}</span>
-                                            <span class="adm-table-sub">{holdingSub(ctx.arena, h)}</span>
+                                            <span class={admin_css.table_title}>{h.symbol}</span>
+                                            <span class={admin_css.table_sub}>{holdingSub(ctx.arena, h)}</span>
                                         </td>
-                                        <td class="adm-hide-sm">{finance.format.qty(ctx.arena, h.quantity)}</td>
-                                        <td class="adm-hide-sm">{if (h.cost_price) |p| finance.format.money(ctx.arena, p, h.currency) else "-"}</td>
-                                        <td class="adm-hide-sm">{finance.format.money(ctx.arena, h.market_price, h.currency)}</td>
+                                        <td class={admin_css.hide_sm}>{finance.format.qty(ctx.arena, h.quantity)}</td>
+                                        <td class={admin_css.hide_sm}>{if (h.cost_price) |p| finance.format.money(ctx.arena, p, h.currency) else "-"}</td>
+                                        <td class={admin_css.hide_sm}>{finance.format.money(ctx.arena, h.market_price, h.currency)}</td>
                                         <PnlCell holding={h} />
-                                        <td class="adm-hide-sm">{finance.format.pct(ctx.arena, h.weight_pct)}</td>
+                                        <td class={admin_css.hide_sm}>{finance.format.pct(ctx.arena, h.weight_pct)}</td>
                                         <td>{finance.format.money(ctx.arena, h.market_value_base, "USD")}</td>
                                     </tr>
                                 )}
@@ -129,7 +129,7 @@ pub fn Page(ctx: zx.Page) !zx.Component {
             )}
 
             {if (cash.len > 0) (
-                <section class="kit-card adm-card-gap">
+                <section class=`kit-card {admin_css.card_gap}`>
                     <div class="kit-card-head">
                         <span>Cash</span>
                         <span class="kit-hint">Unsettled cash clears when trades settle</span>
@@ -139,19 +139,19 @@ pub fn Page(ctx: zx.Page) !zx.Component {
                             <thead>
                                 <tr>
                                     <th>Currency</th>
-                                    <th class="adm-hide-sm">Settled</th>
-                                    <th class="adm-hide-sm">Unsettled</th>
-                                    <th class="adm-hide-sm">Total</th>
+                                    <th class={admin_css.hide_sm}>Settled</th>
+                                    <th class={admin_css.hide_sm}>Unsettled</th>
+                                    <th class={admin_css.hide_sm}>Total</th>
                                     <th>Value</th>
                                 </tr>
                             </thead>
                             <tbody>
                                 {for (cash) |c| (
                                     <tr>
-                                        <td><span class="adm-table-title">{c.currency}</span></td>
-                                        <td class="adm-hide-sm">{finance.format.money(ctx.arena, c.settled, c.currency)}</td>
-                                        <td class="adm-hide-sm">{if (c.unsettled() == 0) "-" else finance.format.money(ctx.arena, c.unsettled(), c.currency)}</td>
-                                        <td class="adm-hide-sm">{finance.format.money(ctx.arena, c.amount, c.currency)}</td>
+                                        <td><span class={admin_css.table_title}>{c.currency}</span></td>
+                                        <td class={admin_css.hide_sm}>{finance.format.money(ctx.arena, c.settled, c.currency)}</td>
+                                        <td class={admin_css.hide_sm}>{if (c.unsettled() == 0) "-" else finance.format.money(ctx.arena, c.unsettled(), c.currency)}</td>
+                                        <td class={admin_css.hide_sm}>{finance.format.money(ctx.arena, c.amount, c.currency)}</td>
                                         <td>{finance.format.money(ctx.arena, c.amount_base, "USD")}</td>
                                     </tr>
                                 )}
@@ -189,8 +189,8 @@ fn weightLabel(arena: zx.Allocator, a: finance.accounts.Account) []const u8 {
 }
 
 // `history` is newest first; the chart wants oldest first.
-fn trendPoints(arena: zx.Allocator, history: []const finance.history.BalancePoint) []const trend.Point {
-    const out = arena.alloc(trend.Point, history.len) catch return &.{};
+fn trendPoints(arena: zx.Allocator, history: []const finance.history.BalancePoint) []const TrendChart.Point {
+    const out = arena.alloc(TrendChart.Point, history.len) catch return &.{};
     for (history, 0..) |h, i| out[history.len - 1 - i] = .{ .t = h.t, .date = h.date, .value = h.balance };
     return out;
 }
@@ -205,105 +205,7 @@ fn changeLabel(arena: zx.Allocator, history: []const finance.history.BalancePoin
     if (i + 1 >= history.len) return "-";
     const delta = history[i].balance - history[i + 1].balance;
     if (@abs(delta) < 0.005) return "-";
-    return shared.signedMoney(arena, delta, currency);
-}
-
-const BalanceProps = struct {
-    id: i64,
-    balance: f64,
-    currency: []const u8,
-    amount: []const u8,
-    updated: []const u8,
-    needs_update: bool,
-    manual: bool,
-    liability: bool,
-};
-
-const BalanceState = struct {
-    id: i64 = 0,
-    currency: []const u8 = "",
-    amount: []const u8 = "",
-    updated: []const u8 = "",
-    needs_update: bool = false,
-    err: []const u8 = "",
-    form_key: u32 = 0,
-};
-
-pub fn BalanceCard(allocator: zx.Allocator, hooks: *zx.Hooks, props: BalanceProps) zx.Component {
-    const p = props;
-    const card = hooks.state(BalanceState, .{
-        .id = p.id,
-        .currency = p.currency,
-        .amount = p.amount,
-        .updated = p.updated,
-        .needs_update = p.needs_update,
-    });
-    const update_action = hooks.action(updateBalance, .{card}, .{});
-    const pending = update_action.pending;
-    const alloc = allocator;
-    const state = card.get();
-
-    return (
-        <div @allocator={alloc} class="adm-kpi">
-            <p class="kit-label">{if (p.liability) "Owed" else "Balance"}</p>
-            <p class="adm-kpi-val">{state.amount}</p>
-            <p class="kit-hint">
-                Updated {state.updated}
-                {if (state.needs_update) (
-                    <span class="adm-pill adm-pill-warn">Needs update</span>
-                )}
-            </p>
-            {if (p.manual) (
-                <form key={state.form_key} action={update_action} class="adm-inline-fields adm-balance-form">
-                    <input
-                        class="kit-input"
-                        type="number"
-                        name="balance"
-                        min="0"
-                        step="any"
-                        required
-                        aria-label="New balance"
-                        placeholder="New balance"
-                        disabled={pending}
-                    />
-                    <kit.Button variant={.ghost} type={.submit} disabled={pending}>
-                        {if (pending) "Saving…" else "Update"}
-                    </kit.Button>
-                </form>
-            )}
-            {if (state.err.len > 0) (
-                <p class="kit-hint adm-text-err" role="status">{state.err}</p>
-            )}
-        </div>
-    );
-}
-
-const BalanceInput = struct { balance: f64 };
-
-pub fn updateBalance(a: *zx.server.Action, card: *zx.State(BalanceState)) void {
-    const input = a.form(BalanceInput);
-    const arena = a.arena;
-    var next = card.get();
-
-    finance.accounts.updateBalance(arena, a.io, next.id, input.balance) catch |err| {
-        next.err = switch (err) {
-            error.InvalidAmount => "Enter a balance of zero or more.",
-            error.AccountMissing => "Only manual accounts can be updated here.",
-            else => blk: {
-                std.log.err("admin: update balance failed: {any}", .{err});
-                break :blk "Something went wrong. Check the server logs.";
-            },
-        };
-        return card.set(next);
-    };
-    finance.changed();
-
-    next.amount = finance.format.money(arena, input.balance, next.currency);
-    next.updated = "just now";
-    next.needs_update = false;
-    next.err = "";
-    next.form_key +%= 1;
-    card.set(next);
+    return view.signedMoney(arena, delta, currency);
 }
 
 pub const options: zx.Page.Options = .{
@@ -316,11 +218,12 @@ const zx = @import("zx");
 const kit = @import("kit");
 const format = @import("../../../format.zig");
 const finance = @import("../../../../../finance.zig");
-const shared = @import("../../view.zig");
-const trend = @import("../../trend.zx");
-const header = @import("../../header.zx");
-const Header = header.Header;
-const BackLink = header.BackLink;
-const PnlCell = @import("../../holdings_panel.zx").PnlCell;
-const form = @import("../form.zx");
-pub const AccountForm = form.AccountForm;
+const view = @import("../../view.zig");
+const TrendChart = @import("../../TrendChart.zx");
+const Header = @import("../../Header.zx");
+const BackLink = @import("../../BackLink.zx");
+const PnlCell = @import("../../PnlCell.zx");
+const FormPage = @import("../FormPage.zx");
+pub const BalanceCard = @import("BalanceCard.zx");
+const css = zx.style.css(@import("../../style.zig"));
+const admin_css = zx.style.css(@import("../../../style.zig"));

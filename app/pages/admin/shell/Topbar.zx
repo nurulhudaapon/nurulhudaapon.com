@@ -1,0 +1,28 @@
+const Topbar = @This();
+
+const zx = @import("zx");
+const kit = @import("kit");
+const Crumb = @import("Crumb.zx");
+const css = zx.style.css(@import("../style.zig"));
+
+path: []const u8,
+signed_in: ?zx.Auth.Account,
+logout: []const u8,
+
+pub fn render(self: Topbar, allocator: zx.Allocator) zx.Component {
+    return (
+        <fragment @{allocator}>
+            <Crumb @client path={self.path} />
+            <div class="kit-topbar-end">
+                <a class={css.topbar_link} href="/ask" target="_blank" rel="noopener" title="Open /ask">Ask</a>
+                <a class={css.topbar_link} href="/schedule" target="_blank" rel="noopener" title="Open /schedule">Schedule</a>
+                <span class={css.user} title={if (self.signed_in) |account| account.name else "local"}><kit.Icon name={.user_round} /></span>
+                {if (self.signed_in != null) (
+                    <form method="post" action={self.logout} class={css.inline_form}>
+                        <button class=`{css.topbar_link} {css.link_button}` type="submit">Sign out</button>
+                    </form>
+                )}
+            </div>
+        </fragment>
+    );
+}

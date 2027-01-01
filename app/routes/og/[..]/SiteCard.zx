@@ -1,0 +1,93 @@
+const SiteCard = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const Card = @import("Card.zx");
+
+card: Card,
+
+pub fn render(self: SiteCard, allocator: zx.Allocator) zx.Component {
+    const card = self.card;
+    const is_home = std.mem.eql(u8, card.path, "home");
+
+    return (
+        <svg
+            @allocator={allocator}
+            xmlns="http://www.w3.org/2000/svg"
+            xmlns:xlink="http://www.w3.org/1999/xlink"
+            width="1200"
+            height="630"
+            fill="none"
+        >
+            <g clip-path="url(#clip0_og)">
+                <path fill="#000" d="M0 0h1200v630H0z" />
+
+                <circle cx="307" cy="315" r="144" fill="#141414" stroke="#2a2a2a" stroke-width="2" />
+                <image
+                    href={card.avatar_href}
+                    xlink:href={card.avatar_href}
+                    x="165"
+                    y="173"
+                    width="284"
+                    height="284"
+                    preserveAspectRatio="xMidYMid slice"
+                    clip-path="url(#avatar_clip)"
+                />
+
+                <g font-family="'Geist', Arial, sans-serif" letter-spacing="0em">
+                    {for (card.title_lines, 0..) |line, i| (
+                        <text
+                            xml:space="preserve"
+                            fill="#ffffff"
+                            font-size={card.title_size}
+                            font-weight="bold"
+                            style="white-space:pre"
+                        >
+                            <tspan x="490" y={248 + @as(i32, @intCast(i)) * @as(i32, @intCast(card.title_size + 6))}>{line}</tspan>
+                        </text>
+                    )}
+
+                    {if (is_home) (
+                        <g font-size="22" font-weight="normal">
+                            <text xml:space="preserve" fill="#a3a3a3" style="white-space:pre">
+                                <tspan x="490" y="318">Building high quality software for companies and</tspan>
+                            </text>
+                            <text xml:space="preserve" style="white-space:pre">
+                                <tspan x="490" y="350" fill="#a3a3a3">crafting </tspan>
+                                <tspan fill="#ffffff" font-weight="bold">Ziex</tspan>
+                                <tspan fill="#a3a3a3">, a full-stack web framework for </tspan>
+                                <tspan fill="#ffffff" font-weight="bold">Zig</tspan>
+                            </text>
+                        </g>
+                    ) else (
+                        <g fill="#a3a3a3" font-size="22" font-weight="normal">
+                            {for (card.subtitle, 0..) |line, i| (
+                                <text xml:space="preserve" style="white-space:pre">
+                                    <tspan x="490" y={318 + @as(i32, @intCast(i)) * 32}>{line}</tspan>
+                                </text>
+                            )}
+                        </g>
+                    )}
+
+                    <text
+                        xml:space="preserve"
+                        fill="#ffffff"
+                        font-size="44"
+                        font-weight="bold"
+                        style="white-space:pre"
+                    >
+                        <tspan x="490" y="448">{card.domain}</tspan>
+                    </text>
+                </g>
+            </g>
+            <defs>
+                <clipPath id="clip0_og">
+                    <path fill="#fff" d="M0 0h1200v630H0z" />
+                </clipPath>
+                <clipPath id="avatar_clip">
+                    <circle cx="307" cy="315" r="142" />
+                </clipPath>
+            </defs>
+        </svg>
+    );
+}

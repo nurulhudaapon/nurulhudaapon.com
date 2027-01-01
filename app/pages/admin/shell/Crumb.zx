@@ -1,0 +1,54 @@
+// The layout stays mounted across segment navigations, so the crumb follows the URL itself.
+const Crumb = @This();
+
+const zx = @import("zx");
+const kit = @import("kit");
+
+path: []const u8,
+
+pub fn render(self: Crumb, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const label = hooks.state([]const u8, crumb(self.path));
+    if (comptime zx.platform.role == .client) location.watch(label);
+    return (<span @{allocator} class="kit-muted">{label.get()}</span>);
+}
+
+const location = struct {
+    const js = zx.client.js;
+    var label: ?*zx.State([]const u8) = null;
+
+    fn watch(state: *zx.State([]const u8)) void {
+        defer label = state;
+        if (label != null) return;
+        const navigation = js.global.get(js.Object, "navigation") catch return;
+        defer navigation.deinit();
+        navigation.call(void, "addEventListener", .{ "navigatesuccess", js.Callback.init(null, onNavigated, .{}) }) catch {};
+    }
+
+    fn onNavigated(_: ?*anyopaque, _: []const js.Value) void {
+        const state = label orelse return;
+        const loc = js.global.get(js.Object, "location") catch return;
+        defer loc.deinit();
+        const path = loc.getAlloc(js.String, zx.allocator, "pathname") catch return;
+        defer zx.allocator.free(path);
+        state.set(crumb(path));
+    }
+};
+
+fn crumb(path: []const u8) []const u8 {
+    if (kit.fmt.isUnder(path, "/admin/questions")) return "Inbox / Questions";
+    if (kit.fmt.isUnder(path, "/admin/calendar/sources")) return "Schedule / Calendars";
+    if (kit.fmt.isUnder(path, "/admin/calendar")) return "Schedule / Calendar";
+    if (kit.fmt.isUnder(path, "/admin/bookings")) return "Schedule / Bookings";
+    if (kit.fmt.isUnder(path, "/admin/availability")) return "Schedule / Availability";
+    if (kit.fmt.isUnder(path, "/admin/finance/accounts")) return "Finance / Accounts";
+    if (kit.fmt.isUnder(path, "/admin/finance/holdings")) return "Finance / Holdings";
+    if (kit.fmt.isUnder(path, "/admin/finance/allocation")) return "Finance / Allocation";
+    if (kit.fmt.isUnder(path, "/admin/finance/zakat")) return "Finance / Zakat";
+    if (kit.fmt.isUnder(path, "/admin/finance/rates")) return "Finance / Rates";
+    if (kit.fmt.isUnder(path, "/admin/finance")) return "Finance / Portfolio";
+    if (kit.fmt.isUnder(path, "/admin/posts")) return "Content / Posts";
+    if (kit.fmt.isUnder(path, "/admin/travel")) return "Content / Travel";
+    if (kit.fmt.isUnder(path, "/admin/mcp")) return "MCP";
+    if (kit.fmt.isUnder(path, "/admin/settings")) return "Settings";
+    return "Overview";
+}

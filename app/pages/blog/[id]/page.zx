@@ -7,33 +7,34 @@ pub fn Page(ctx: zx.Page) !zx.Component {
     ctx.store.set("description", post.seo_description orelse post.brief);
 
     return (
-        <main @allocator={ctx.arena} class="page-inner page-post">
-            <div class="page-inner-content">
-                <div class="page-nav">
+        <main @allocator={ctx.arena} class={site_css.page_inner}>
+            <div class={site_css.page_inner_content}>
+                <div class={site_css.page_nav}>
                     <Navbar path={ctx.request.pathname} />
                 </div>
-                <a href="/blog" class="back-to-blog">
+                <a href="/blog" class={css.back}>
                     <icons.ArrowLeft />
                     Back to Blog
                 </a>
+                {if (std.mem.indexOf(u8, content, "data-syntax") != null) (<kit.Syntax @client />)}
                 <article>
-                    <header class="post-header">
-                        <h1 class="post-title">{post.title}</h1>
+                    <header class={css.header}>
+                        <h1 class={css.title}>{post.title}</h1>
                         {if (post.subtitle) |subtitle| (
-                            <p class="post-subtitle">{subtitle}</p>
+                            <p class={css.subtitle}>{subtitle}</p>
                         )}
                         {if (cover) |c| (
-                            <img src={post.cover.?} alt={post.title} class="post-cover" width={c.width} height={c.height} style={c.style} />
+                            <img src={post.cover.?} alt={post.title} class={css.cover} width={c.width} height={c.height} style={c.style} />
                         ) else if (post.cover) |src| (
-                            <img src={src} alt={post.title} class="post-cover" />
+                            <img src={src} alt={post.title} class={css.cover} />
                         )}
-                        <div class="post-meta">
+                        <div class={css.meta}>
                             <span>{post.date}</span>
                             <span>·</span>
                             <span>{post.read_minutes} min read</span>
                         </div>
                     </header>
-                    <div class="post-content">
+                    <div class={css.content}>
                         <div @escaping={.none}>{content}</div>
                     </div>
                 </article>
@@ -72,10 +73,13 @@ pub const options: zx.Page.Options = .{
     .caching = .tag("7d"),
 };
 
-const posts = @import("../../../blog.zig").posts;
-const store = @import("../../../blog.zig").store;
-const render = @import("../../../blog.zig").render;
+const posts = @import("../../../blog/posts.zig");
+const store = @import("../../../blog/store.zig");
+const render = @import("../../../blog/render.zig");
 const std = @import("std");
 const zx = @import("zx");
-const Navbar = @import("../../component.zx").Navbar;
-const icons = @import("../../component.zx").icons;
+pub const kit = @import("kit");
+const Navbar = @import("../../Navbar.zx");
+const icons = @import("../../icons.zx");
+const css = zx.style.css(@import("style.zig"));
+const site_css = zx.style.css(@import("../../style.zig"));

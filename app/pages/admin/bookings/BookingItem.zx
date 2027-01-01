@@ -1,0 +1,89 @@
+const BookingItem = @This();
+
+const zx = @import("zx");
+const kit = @import("kit");
+const format = @import("../format.zig");
+const booking = @import("../../../schedule/booking.zig");
+const slots = @import("../../../schedule/slots.zig");
+const css = zx.style.css(@import("style.zig"));
+const admin_css = zx.style.css(@import("../style.zig"));
+
+r: booking.Record,
+now: i64,
+upcoming: bool,
+action: []const u8,
+default_url: []const u8,
+
+pub fn render(self: BookingItem, allocator: zx.Allocator) zx.Component {
+    const r = self.r;
+    const local = slots.LocalDate.of(r.starts_at);
+    const mailto = allocator.print("mailto:{s}", .{r.email}) catch "";
+    const link = r.meet_url orelse self.default_url;
+    const placeholder = if (self.default_url.len > 0) self.default_url else "https://meet.google.com/…";
+    const page_url = allocator.print("/schedule/{s}", .{r.id}) catch "";
+
+    return (
+        <article @{allocator} class={admin_css.item}>
+            <div class={admin_css.item_head}>
+                <div class={css.when}>
+                    <span class={css.when_month}>{local.monthName()}</span>
+                    <span class={css.when_day}>{local.day}</span>
+                    <span class={css.when_weekday}>{local.weekdayName()}</span>
+                </div>
+                <div class={admin_css.item_body}>
+                    <p class={admin_css.item_title}>{r.name}</p>
+                    <div class={admin_css.meta}>
+                        <span>{format.timeRange(allocator, r.starts_at, r.ends_at)}</span>
+                        <a href={mailto}>{r.email}</a>
+                        <span>{r.joins} {if (r.joins == 1) "join" else "joins"}</span>
+                        <span>Booked {format.ago(allocator, self.now, r.created_at)}</span>
+                        <a href={page_url} target="_blank" rel="noopener">Meeting page</a>
+                    </div>
+                    {if (r.notes) |notes| (
+                        <p class={css.notes}>{notes}</p>
+                    )}
+                    {if (link.len > 0 and r.cancelled_at == null) (
+                        <div class={admin_css.meta}>
+                            <kit.Icon name={.video} />
+                            <a href={link} target="_blank" rel="noopener">{link}</a>
+                            {if (r.meet_url != null) (
+                                <kit.Badge variant={.primary}>Custom</kit.Badge>
+                            )}
+                        </div>
+                    )}
+                </div>
+                {if (r.cancelled_at) |at| (
+                    <kit.Badge variant={.err}>Cancelled {format.ago(allocator, self.now, at)}</kit.Badge>
+                ) else if (self.upcoming) (
+                    <kit.Badge variant={.ok}>{format.until(allocator, self.now, r.starts_at)}</kit.Badge>
+                )}
+            </div>
+            {if (self.upcoming) (
+                <div class={admin_css.actions}>
+                    <details class={admin_css.disclosure}>
+                        <summary class="kit-btn"><kit.Icon name={.video} /> Meeting link</summary>
+                        <form method="post" action={self.action} class=`{admin_css.disclosure_panel} kit-field`>
+                            <input type="hidden" name="id" value={r.id} />
+                            <label class="kit-label" for={r.id}>Custom link for this meeting</label>
+                            <div class={css.url_row}>
+                                <input class="kit-input" id={r.id} type="url" name="meet_url" value={r.meet_url orelse ""} placeholder={placeholder} />
+                                <kit.Button variant={.primary} type={.submit} name="action" value="link">Save</kit.Button>
+                            </div>
+                            <p class="kit-hint">The invite links to /meet, which redirects here. Leave empty to use your default link.</p>
+                        </form>
+                    </details>
+                    <details class={admin_css.disclosure}>
+                        <summary class="kit-btn kit-btn-danger">Cancel booking</summary>
+                        <form method="post" action={self.action} class=`{admin_css.disclosure_panel} kit-field`>
+                            <input type="hidden" name="id" value={r.id} />
+                            <p>This removes the event from your calendar. iCloud emails {r.name} a cancellation and the slot opens up again.</p>
+                            <div>
+                                <kit.Button variant={.primary} danger={true} type={.submit} name="action" value="cancel">Cancel meeting with {r.name}</kit.Button>
+                            </div>
+                        </form>
+                    </details>
+                </div>
+            )}
+        </article>
+    );
+}

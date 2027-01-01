@@ -4,17 +4,17 @@ pub fn Page(ctx: zx.Page) !zx.Component {
     const all = try posts.list(ctx.arena, ctx.io);
 
     return (
-        <main @allocator={ctx.arena} class="page-inner page-blog">
-            <div class="page-inner-content">
-                <div class="page-nav">
+        <main @allocator={ctx.arena} class={site_css.page_inner}>
+            <div class={site_css.page_inner_content}>
+                <div class={site_css.page_nav}>
                     <Navbar path={ctx.request.pathname} />
                 </div>
-                <div class="blog-list">
+                <div class={css.list}>
                     {for (all) |post| (
-                        <a class="blog-item" href=`/blog/{post.slug}`>
-                            <h2 class="blog-item-title">{post.title}</h2>
-                            <p class="blog-item-brief">{post.brief}</p>
-                            <div class="blog-item-meta">
+                        <a class={css.item} href=`/blog/{post.slug}`>
+                            <h2 class={css.item_title}>{post.title}</h2>
+                            <p class={css.item_brief}>{post.brief}</p>
+                            <div class={css.item_meta}>
                                 <span>{post.date}</span>
                                 <span>·</span>
                                 <span>{post.read_minutes} min read</span>
@@ -28,10 +28,11 @@ pub fn Page(ctx: zx.Page) !zx.Component {
 }
 
 pub const options: zx.Page.Options = .{
-    .rendering = .request,
-    .caching = .tag("1h"),
+    .rendering = .prerendered,
 };
 
 const zx = @import("zx");
-const posts = @import("../../blog.zig").posts;
-const Navbar = @import("../component.zx").Navbar;
+const posts = @import("../../blog/posts.zig");
+const Navbar = @import("../Navbar.zx");
+const css = zx.style.css(@import("style.zig"));
+const site_css = zx.style.css(@import("../style.zig"));

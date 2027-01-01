@@ -2,7 +2,6 @@ const std = @import("std");
 const kit = @import("kit");
 const ziex = @import("ziex");
 const libical = @import("app/lib/ical/build_ical.zig");
-const highlight = @import("app/lib/highlight/build_highlight.zig");
 const webp = @import("app/lib/webp/build_webp.zig");
 const avif = @import("app/lib/avif/build_avif.zig");
 
@@ -21,7 +20,11 @@ pub fn build(b: *std.Build) !void {
         }),
     });
 
-    const ui = kit.init(b, .{ .prefix = "kit-", .icons = .lucide });
+    const ui = kit.init(b, .{
+        .prefix = "kit-",
+        .icons = .lucide,
+        .languages = &.{ .bash, .javascript, .json, .typescript },
+    });
 
     // --- Ziex setup: wires dependencies and adds `zx`/`dev` build steps ---
     var ziex_b = try ziex.init(b, app_exe, .{
@@ -52,6 +55,7 @@ pub fn build(b: *std.Build) !void {
     ziex_b.addImport("markz", b.dependency("markz", .{ .target = target, .optimize = optimize }).module("markz"));
     const xml_mod = b.dependency("xml", .{ .target = target, .optimize = optimize }).module("xml");
     ziex_b.addImport("xml", xml_mod);
+    ziex_b.addImport("lang", b.dependency("ziex", .{}).module("lang"));
 
     for (ziex_b.platforms) |p| {
         if (p.kind == .server) {
@@ -69,11 +73,6 @@ pub fn build(b: *std.Build) !void {
                 p.linkLibc(lib[1]);
                 p.addImport(lib[0], lib[1]);
             }
-        }
-        if (p.kind != .client) {
-            const highlight_mod = highlight.addHighlight(b, p.libcTarget(), p.optimize);
-            p.linkLibc(highlight_mod);
-            p.addImport("highlight", highlight_mod);
         }
     }
 

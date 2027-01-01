@@ -1,0 +1,129 @@
+pub const AccountItem = @This();
+
+const std = @import("std");
+const zx = @import("zx");
+const kit = @import("kit");
+const finance = @import("../../../../finance.zig");
+const view = @import("../view.zig");
+const action = @import("action.zig");
+const css = zx.style.css(@import("../style.zig"));
+const admin_css = zx.style.css(@import("../../style.zig"));
+
+account: finance.accounts.Account,
+needs_update: bool,
+asset_classes: []const finance.classes.Class,
+
+pub fn render(self: AccountItem, allocator: zx.Allocator, hooks: *zx.Hooks) zx.Component {
+    const p = self;
+    const a = p.account;
+    const stale = a.isStale();
+    const item = hooks.state(State, .{ .id = a.id, .asset_class = a.asset_class, .stale = stale });
+    const set_class = hooks.action(setClass, .{item}, .{});
+    const set_stale = hooks.action(toggleStale, .{item}, .{});
+    const delete = hooks.action(deleteAccount, .{item}, .{});
+    const alloc = allocator;
+    const state = item.get();
+    const busy = set_class.pending or set_stale.pending or delete.pending;
+
+    if (state.deleted) return (<tr @allocator={alloc} hidden></tr>);
+
+    return (
+        <tr @allocator={alloc} class={if (state.stale) css.row_stale else ""} aria-busy={if (busy) "true" else "false"}>
+            <td>
+                <a class=`{admin_css.table_title} {css.link_plain}` href={view.accountHref(alloc, a.id)}>{a.name}</a>
+                {if (state.err.len > 0) (
+                    <span class=`{admin_css.table_sub} {admin_css.text_err}` role="status">{state.err}</span>
+                ) else (
+                    <span class={admin_css.table_sub}>
+                        {accountSub(alloc, a)}
+                        {if (p.needs_update) (
+                            <span class=`{admin_css.pill} {css.pill_warn}` title="Manual balance not updated in 30+ days">Needs update</span>
+                        )}
+                    </span>
+                )}
+            </td>
+            <td class={admin_css.hide_sm}>{a.type_label}</td>
+            <td>
+                <form action={set_class} class={admin_css.inline_fields}>
+                    <select class="kit-select" name="asset_class" disabled={set_class.pending}>
+                        {for (p.asset_classes) |c| (
+                            <option value={c.name} selected={std.mem.eql(u8, c.name, state.asset_class)}>{c.name}</option>
+                        )}
+                    </select>
+                    <kit.Button variant={.ghost} type={.submit} disabled={set_class.pending}>
+                        {if (set_class.pending) "Saving…" else "Set"}
+                    </kit.Button>
+                </form>
+            </td>
+            <td>
+                <span class={admin_css.table_title}>{finance.format.money(alloc, a.net_liquidation, a.currency)}</span>
+                {if (!std.ascii.eqlIgnoreCase(a.currency, "USD")) (
+                    <span class={admin_css.table_sub}>{finance.format.money(alloc, a.value_usd, "USD")}</span>
+                )}
+            </td>
+            <td>{if (state.stale or stale) "-" else if (a.isLiability()) "Debt" else finance.format.pct(alloc, a.weight_pct)}</td>
+            <td class={css.table_actions}>
+                <details class={css.row_menu}>
+                    <summary class="kit-btn kit-btn-ghost kit-btn-icon" aria-label="Account actions">
+                        <kit.Icon name={.ellipsis_vertical} />
+                    </summary>
+                    <div class={css.row_menu_panel}>
+                        <a class={css.row_menu_item} href={view.editHref(alloc, a.id)}>Edit</a>
+                        <form action={set_stale}>
+                            <button class={css.row_menu_item} type="submit" disabled={set_stale.pending}>
+                                {if (set_stale.pending) "Saving…" else if (state.stale) "Restore to totals" else "Mark stale"}
+                            </button>
+                        </form>
+                        {if (std.mem.eql(u8, a.broker, "manual")) (
+                            <form action={delete}>
+                                <button class=`{css.row_menu_item} {css.row_menu_danger}` type="submit" disabled={delete.pending}>
+                                    {if (delete.pending) "Deleting…" else "Delete"}
+                                </button>
+                            </form>
+                        ) else (
+                            <span class={css.row_menu_meta}>IBKR synced</span>
+                        )}
+                    </div>
+                </details>
+            </td>
+        </tr>
+    );
+}
+
+fn accountSub(arena: zx.Allocator, a: finance.accounts.Account) []const u8 {
+    return arena.print("{s}{s}{s}{s}{s}", .{
+        if (a.institution.len > 0) a.institution else "-",
+        if (std.mem.eql(u8, a.broker, "ibkr")) " · IBKR" else "",
+        if (a.group_name.len > 0) " · " else "",
+        a.group_name,
+        if (a.isStale()) " · stale" else "",
+    }) catch a.institution;
+}
+
+// Row actions update this in place; totals and weights catch up on the next load.
+const State = struct {
+    id: i64 = 0,
+    asset_class: []const u8 = "",
+    stale: bool = false,
+    deleted: bool = false,
+    err: []const u8 = "",
+};
+
+pub fn setClass(a: *zx.server.Action, item: *zx.State(State)) void {
+    const class = a.form(struct { asset_class: []const u8 }).asset_class;
+    var next = item.get();
+    if (action.commit(&next, finance.accounts.setAssetClass(a.arena, next.id, class))) next.asset_class = class;
+    item.set(next);
+}
+
+pub fn toggleStale(_: *zx.server.Action, item: *zx.State(State)) void {
+    var next = item.get();
+    if (action.commit(&next, finance.accounts.setStale(next.id, !next.stale))) next.stale = !next.stale;
+    item.set(next);
+}
+
+pub fn deleteAccount(_: *zx.server.Action, item: *zx.State(State)) void {
+    var next = item.get();
+    if (action.commit(&next, finance.accounts.deleteManual(next.id))) next.deleted = true;
+    item.set(next);
+}
